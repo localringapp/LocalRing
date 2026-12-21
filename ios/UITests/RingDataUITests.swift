@@ -32,10 +32,31 @@ private extension XCUIElement {
         return exists && isHittable
     }
 
-    /// Tap once it is on screen and can take a tap.
+    /// Wait until it stops moving: Clear and Done ride up with the keyboard.
+    func settle(within seconds: TimeInterval = 5) {
+        let end = Date().addingTimeInterval(seconds)
+        var last = frame, still = 0
+        while still < 2, Date() < end {
+            usleep(150_000)
+            let now = frame
+            still = now == last ? still + 1 : 0
+            last = now
+        }
+    }
+
+    /// Tap once it is on screen, has stopped moving and can take a tap.
     func tapWhenReady(_ seconds: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(hittable(within: seconds), "\(self) can be tapped", file: file, line: line)
+        settle()
         tap()
+    }
+
+    /// Type a number on the on-screen pad. typeText counts as a hardware keyboard: the pad hides,
+    /// then slides back under the next tap, so a tap meant for Done lands on the delete key.
+    func typeOnPad(_ number: String) {
+        let keys = XCUIApplication().keys
+        keys[String(number.prefix(1))].settle()
+        for digit in number { keys[String(digit)].tap() }
     }
 
     /// Empty the field it has focus in: the number pad has no select-all.
@@ -61,7 +82,7 @@ final class ProfileEntryUITests: XCTestCase {
         let f = weightField(app)
         f.tap()
         app.buttons["Clear"].firstMatch.tapWhenReady()
-        f.typeText("151")
+        f.typeOnPad("151")
         app.buttons["Done"].firstMatch.tap()
         XCTAssertEqual(f.value as? String, "151")
         app.terminate()
@@ -77,7 +98,7 @@ final class ProfileEntryUITests: XCTestCase {
             app.buttons["Clear"].firstMatch.tapWhenReady()
             XCTAssertTrue(["–", ""].contains(field.value as? String ?? ""), "Clear emptied the field")
             if !text.isEmpty {
-                field.typeText(text)
+                field.typeOnPad(text)
                 XCTAssertEqual(field.value as? String, text)
             }
             let done = app.buttons["Done"].firstMatch
@@ -115,7 +136,7 @@ final class ProfileEntryUITests: XCTestCase {
         }
         f.tap()
         app.buttons["Clear"].firstMatch.tapWhenReady()
-        f.typeText("47")
+        f.typeOnPad("47")
         let link = app.buttons["Today screen"]
         XCTAssertTrue(link.hittable(within: 3), "the Today screen link shows above the keyboard (screen \(screen), field \(f.frame), link \(link.frame))")
         link.tap()
@@ -356,6 +377,8 @@ final class TrendsVoiceOverUITests: XCTestCase {
         let days = app.descendants(matching: .any).matching(NSPredicate(
             format: "label MATCHES '^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), [A-Z][a-z]+ [0-9]{1,2}$'"))
         XCTAssertTrue(days.firstMatch.waitForExistence(timeout: 30), "days are named")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(
+            format: "label MATCHES 'Steps chart, [0-9]+ days, goal [0-9,]+.*'")).firstMatch.exists, "the steps goal is read out")
         let values = days.allElementsBoundByIndex.prefix(60).compactMap { $0.value as? String }
         XCTAssertFalse(values.isEmpty)
         // Sleep reads as hours and minutes; nothing reads as a long decimal.

@@ -175,20 +175,14 @@ struct TrendPanel: View {
                         BarMark(x: .value("Day", day, unit: .day), y: .value(title, value), width: .ratio(0.56))
                             .foregroundStyle(isSelected(day) || selected == nil ? color : color.opacity(0.35))
                             .clipShape(UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3, style: .continuous))
-                            .accessibilityLabel(spokenDay(day))
-                            .accessibilityValue(spoken(value))
                     case .line:
                         LineMark(x: .value("Day", day, unit: .day), y: .value(title, value))
                             .interpolationMethod(.monotone)
                             .foregroundStyle(color)
                             .lineStyle(StrokeStyle(lineWidth: 1.8, lineCap: .round))
-                            .accessibilityLabel(spokenDay(day))
-                            .accessibilityValue(spoken(value))
-                        // The line already speaks for this day.
                         PointMark(x: .value("Day", day, unit: .day), y: .value(title, value))
                             .foregroundStyle(color)
                             .symbolSize(isSelected(day) ? 70 : 22)
-                            .accessibilityHidden(true)
                     }
                 }
             }
@@ -196,14 +190,11 @@ struct TrendPanel: View {
                 RuleMark(y: .value("Usual", 0))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
                     .foregroundStyle(Theme.inkTertiary)
-                    .accessibilityHidden(true)
             }
             if let goal {
                 RuleMark(y: .value("Goal", goal))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [3, 4]))
                     .foregroundStyle(Theme.inkTertiary)
-                    .accessibilityLabel("Goal")
-                    .accessibilityValue(spoken(goal))
             }
         }
         .chartXSelection(value: $selected)
@@ -227,7 +218,22 @@ struct TrendPanel: View {
             }
         }
         .frame(height: 130)
-        .accessibilityLabel("\(title) chart, \(values.count) days")
+        // One element per day, laid out over the day's column. Left to itself the chart merges a
+        // month into week-long ranges of raw numbers. The goal is in the chart's own label.
+        .accessibilityChildren {
+            HStack(spacing: 0) {
+                ForEach(points, id: \.0) { day, value in
+                    if let value {
+                        Rectangle()
+                            .accessibilityLabel(spokenDay(day))
+                            .accessibilityValue(spoken(value))
+                    } else {
+                        Rectangle().accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .accessibilityLabel("\(title) chart, \(values.count) days\(goal.map { ", goal \(spoken($0))" } ?? "")")
     }
 
     // VoiceOver reads each day as the panel shows it ("Tuesday, December 2", "7h 24m a night"),
