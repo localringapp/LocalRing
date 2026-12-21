@@ -308,7 +308,8 @@ public enum DialClock {
     public static func turn(_ date: Date, day: Date, calendar: Calendar = .current) -> Double {
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: day), to: calendar.startOfDay(for: date)).day ?? 0
         let c = calendar.dateComponents([.hour, .minute, .second, .nanosecond], from: date)
-        let seconds = Double((c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)) + Double(c.nanosecond ?? 0) / 1e9
+        let wholeSeconds = (c.hour ?? 0) * 3600 + (c.minute ?? 0) * 60 + (c.second ?? 0)
+        let seconds = Double(wholeSeconds) + Double(c.nanosecond ?? 0) / 1e9
         return Double(days) + seconds / 86_400
     }
 }
