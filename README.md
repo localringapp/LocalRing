@@ -3,6 +3,7 @@
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform: iOS 18+](https://img.shields.io/badge/iOS-18%2B-lightgrey.svg)](ios/project.yml)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/nickwells01)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy_me_a_beer-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/openring)
 
 An independent, local-first iPhone app and Lock Screen widget for **Oura Ring 4** — built in Swift & SwiftUI.
 
@@ -95,8 +96,8 @@ swift test --package-path OuraKit
 OpenRing is free and open source — no subscriptions, no ads, and no tracking. If it's useful to you and you'd like to buy me a beer to support maintenance:
 
 - **GitHub Sponsors:** [github.com/sponsors/nickwells01](https://github.com/sponsors/nickwells01)
+- **Ko-fi:** [ko-fi.com/openring](https://ko-fi.com/openring)
 <!-- Uncomment and add your handle once created:
-- **Ko-fi:** [ko-fi.com/YOUR_KOFI_HANDLE](https://ko-fi.com/YOUR_KOFI_HANDLE)
 - **Buy Me a Coffee:** [buymeacoffee.com/YOUR_BMC_HANDLE](https://buymeacoffee.com/YOUR_BMC_HANDLE)
 -->
 
