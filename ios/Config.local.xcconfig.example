@@ -1,0 +1,6 @@
+// Copy this file to Config.local.xcconfig (gitignored) and fill in your values.
+// Find your Team ID in Xcode -> Settings -> Accounts (or Apple Developer Portal).
+// Use a unique reverse-DNS bundle identifier so Xcode can sign the app for your iPhone.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+APP_BUNDLE_ID = com.yourname.openring
+APP_GROUP_ID = group.com.yourname.openring

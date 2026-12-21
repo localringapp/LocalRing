@@ -1,0 +1,63 @@
+// Retrying a ring connection: which failures are tried again, how many times, and not past the
+// time a background wake has.
+import CoreBluetooth
+import XCTest
+@testable import OuraKit
+
+final class RetryTests: XCTestCase {
+    func testWhichFailuresAreWorthRetrying() {
+        XCTAssertTrue(Retry.worthRetrying(OuraError("timed out after 30 s waiting for the connection")))
+        XCTAssertTrue(Retry.worthRetrying(OuraError("connect failed: The connection has timed out unexpectedly.")))
+        XCTAssertTrue(Retry.worthRetrying(OuraError("service discovery: the ring disconnected")))
+        XCTAssertTrue(Retry.worthRetrying(CBError(.connectionTimeout)))
+        XCTAssertFalse(Retry.worthRetrying(OuraError("auth refused: wrong key")))
+        XCTAssertFalse(Retry.worthRetrying(OuraError("Bluetooth permission is off for this app")))
+        XCTAssertFalse(Retry.worthRetrying(OuraError("Bluetooth is unavailable here")))
+        XCTAssertFalse(Retry.worthRetrying(CBError(.peerRemovedPairingInformation)))
+        // A damaged key stays damaged: no point connecting three times to find that out again.
+        XCTAssertFalse(Retry.worthRetrying(OuraError("the ring key is not 16 bytes")))
+        // A cancelled connection stops immediately (for example when the user starts fresh pairing).
+        XCTAssertFalse(Retry.worthRetrying(OuraError("connection cancelled")))
+    }
+
+    func testTriesAgainUntilItWorks() throws {
+        var calls = 0, lines: [String] = []
+        let r = try Retry.run(attempts: 3, deadline: Date().addingTimeInterval(60), pause: 0, log: { lines.append($0) }) { n -> Int in
+            calls += 1
+            if n < 3 { throw OuraError("timed out after 30 s waiting for the connection") }
+            return 42
+        }
+        XCTAssertEqual(r, 42)
+        XCTAssertEqual(calls, 3)
+        XCTAssertEqual(lines.count, 2)
+    }
+
+    func testStopsAfterTheLastAttempt() {
+        var calls = 0
+        XCTAssertThrowsError(try Retry.run(attempts: 2, deadline: Date().addingTimeInterval(60), pause: 0, log: { _ in }) { _ in
+            calls += 1
+            throw OuraError("fetch: the ring disconnected")
+        })
+        XCTAssertEqual(calls, 2)
+    }
+
+    func testAFinalFailureIsReportedAtOnce() {
+        var calls = 0
+        XCTAssertThrowsError(try Retry.run(attempts: 3, deadline: Date().addingTimeInterval(60), pause: 0, log: { _ in }) { _ in
+            calls += 1
+            throw OuraError("auth refused: wrong key")
+        }) { XCTAssertEqual($0.localizedDescription, "auth refused: wrong key") }
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testNoNewAttemptWithoutTimeLeft() {
+        // A background wake with 10 s left doesn't start another connection.
+        var calls = 0
+        XCTAssertThrowsError(try Retry.run(attempts: 3, deadline: Date().addingTimeInterval(10), minimumLeft: 15, pause: 0,
+                                           log: { _ in }) { _ in
+            calls += 1
+            throw OuraError("timed out after 30 s waiting for the connection")
+        })
+        XCTAssertEqual(calls, 1)
+    }
+}

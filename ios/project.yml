@@ -1,0 +1,114 @@
+# OpenRing iPhone app + Lock Screen / Home Screen widgets.
+# Generate the Xcode project with: xcodegen generate
+# Configure your Apple signing team and bundle ID in Config.local.xcconfig
+# (copy from Config.local.xcconfig.example).
+name: OpenRing
+options:
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+packages:
+  OuraKit:
+    path: ../OuraKit
+configFiles:
+  Debug: Config.xcconfig
+  Release: Config.xcconfig
+settings:
+  base:
+    CODE_SIGN_STYLE: Automatic
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
+targets:
+  OpenRing:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    dependencies:
+      - package: OuraKit
+      - target: OpenRingWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    scheme:
+      testTargets: [OpenRingUITests]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: OpenRing
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        RingAppGroupID: "$(APP_GROUP_ID)"
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSBluetoothAlwaysUsageDescription: OpenRing connects to your Oura Ring 4 over Bluetooth to download your readings.
+        NSHealthShareUsageDescription: View steps and active energy shared by your apps. For ongoing totals and Apple Watch comparisons, you can also share heart rate and workouts. OpenRing never writes to Apple Health.
+        NSHealthUpdateUsageDescription: OpenRing reads the activity you choose for comparisons. It does not add, edit or delete Apple Health records.
+        NSCameraUsageDescription: Scan a code on your other iPhone to transfer your ring pairing. No photos are saved.
+        NSFaceIDUsageDescription: Verify that you want to transfer your ring pairing or erase your local data and keys.
+        NSMotionUsageDescription: If enabled, OpenRing uses motion to detect rides and leave driving and cycling out of step estimates.
+        NSLocationWhenInUseUsageDescription: If you choose route recording, OpenRing uses location for the route, distance and speed of bicycle rides.
+        NSLocationAlwaysAndWhenInUseUsageDescription: When you turn on route recording, OpenRing uses background location to record your route when your iPhone detects a ride, even with OpenRing off screen.
+        UIBackgroundModes: [bluetooth-central, fetch, location, processing]
+        BGTaskSchedulerPermittedIdentifiers:
+          - "$(APP_BUNDLE_ID).sync"
+          - "$(APP_BUNDLE_ID).process"
+        # AccessorySetupKit discovery filters so iOS can relaunch the app for background syncs.
+        NSAccessorySetupKitSupports: [Bluetooth]
+        NSAccessorySetupBluetoothServices: [98ED0001-A541-11E4-B6A0-0002A5D5C51B]
+        NSAccessorySetupBluetoothNames: [Oura]
+        NSAccessorySetupBluetoothCompanyIdentifiers: ["02B2"]
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: App/OpenRing.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "$(APP_GROUP_ID)"
+        com.apple.developer.healthkit: true
+        com.apple.developer.healthkit.access: []
+        com.apple.developer.healthkit.background-delivery: true
+  OpenRingWidget:
+    type: app-extension
+    platform: iOS
+    sources: [Widget, Shared]
+    dependencies:
+      - package: OuraKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).widget"
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: OpenRing
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        RingAppGroupID: "$(APP_GROUP_ID)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: Widget/OpenRingWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - "$(APP_GROUP_ID)"
+  OpenRingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: OpenRing
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).uitests"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
