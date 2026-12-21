@@ -97,7 +97,7 @@ struct RingDataApp: App {
                     }
                     .onAppear { if !Self.forcedOnboarding { model.onboardingOpen = true } }
                 } else if !model.storageReady {
-                    ContentUnavailableView("Ring is locked", systemImage: "lock.iphone",
+                    ContentUnavailableView("Local Ring is locked", systemImage: "lock.iphone",
                                            description: Text(model.lastError ?? "Unlock this iPhone to open your history."))
                 } else {
                     #if DEBUG
@@ -114,7 +114,7 @@ struct RingDataApp: App {
                 nav.trendFocus = nil
                 forcedDismissed = false
             }
-            .alert("Ring data", isPresented: Binding(
+            .alert("Local Ring data", isPresented: Binding(
                 get: { model.eraseNotice != nil },
                 set: { if !$0 { model.eraseNotice = nil } }
             )) { Button("OK") { model.eraseNotice = nil } } message: {

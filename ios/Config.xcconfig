@@ -1,7 +1,7 @@
-// Default build configuration for OpenRing.
+// Default build configuration for Local Ring.
 // To install on your own iPhone, copy Config.local.xcconfig.example to
 // Config.local.xcconfig (gitignored) and set your Apple Team ID and bundle ID.
 DEVELOPMENT_TEAM =
-APP_BUNDLE_ID = com.example.openring
-APP_GROUP_ID = group.com.example.openring
+APP_BUNDLE_ID = com.example.localring
+APP_GROUP_ID = group.com.example.localring
 #include? "Config.local.xcconfig"

@@ -75,7 +75,7 @@ extension RingIssue {
         switch self {
         case .cancelled: return "Pairing was cancelled"
         case .denied: return "Bluetooth access is off"
-        case .inactive: return "Keep Ring open while pairing"
+        case .inactive: return "Keep Local Ring open while pairing"
         case .staleRecord: return "The old ring is still saved"
         case .off: return "Bluetooth is turned off"
         case .unassigned: return "The ring has no pairing key"
@@ -83,23 +83,23 @@ extension RingIssue {
         case .notFound: return "Your ring didn’t show up"
         case .interrupted: return "The connection dropped"
         case .keychain: return "The pairing key is unavailable"
-        case .storage: return "Ring couldn’t save data"
+        case .storage: return "Local Ring couldn’t save data"
         case .wrongRing: return "A different ring was selected"
-        case .unsupported: return "Ring couldn’t recognize this accessory"
+        case .unsupported: return "Local Ring couldn’t recognize this accessory"
         case .incomplete: return "Some readings are still on the ring"
-        case .unknown: return "Ring couldn’t finish"
+        case .unknown: return "Local Ring couldn’t finish"
         }
     }
 
     var guidance: String {
         switch self {
         case .cancelled: return "You can try again when your ring is on its charger."
-        case .denied: return "Allow Bluetooth for Ring in Settings → Apps → Ring, then try again."
-        case .inactive: return "iOS closed the pairing sheet. Stay in Ring while you try again."
-        case .staleRecord: return "Only for a reset ring, remove its old accessory in Settings → Apps → Ring and its entry in Settings → Bluetooth."
+        case .denied: return "Allow Bluetooth for Local Ring in Settings → Apps → Local Ring, then try again."
+        case .inactive: return "iOS closed the pairing sheet. Stay in Local Ring while you try again."
+        case .staleRecord: return "Only for a reset ring, remove its old accessory in Settings → Apps → Local Ring and its entry in Settings → Bluetooth."
         case .off: return "Turn on Bluetooth on this iPhone, then try again."
         case .unassigned: return "If this is your own unassigned ring, choose Set up a reset ring. You don’t need to reset it again."
-        case .rejected: return "If you used Ring before, try Advanced → Earlier keys or move the pairing from your other iPhone. Don’t reset a working ring. You could lose unsynced readings."
+        case .rejected: return "If you used Local Ring before, try Advanced → Earlier keys or move the pairing from your other iPhone. Don’t reset a working ring. You could lose unsynced readings."
         case .notFound: return "Put your ring on its powered charger next to this iPhone. Close other apps using the ring and try again."
         case .interrupted: return "Keep the ring nearby and try again with the saved key. If setup never finished on an unassigned ring, choose the reset-ring option."
         case .storage: return "Unlock this iPhone and check free space in Settings → General → iPhone Storage. Retry before removing the app or changing the pairing."

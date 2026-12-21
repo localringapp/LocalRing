@@ -1,6 +1,6 @@
 # Security & Privacy
 
-OpenRing is designed to operate completely offline on your iPhone:
+Local Ring is designed to operate completely offline on your iPhone:
 
 - **Ring authentication keys** are stored in the iOS Keychain with `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly` (never synced to iCloud Keychain or included in device backups).
 - **Local history** is stored in SQLite with `completeUntilFirstUserAuthentication` file protection and `isExcludedFromBackup = true`.

@@ -1,4 +1,4 @@
-# Contributing to OpenRing
+# Contributing to Local Ring
 
 Contributions, bug reports, and pull requests are welcome.
 
@@ -17,4 +17,4 @@ Never include personal health data, SQLite databases (`*.db`), ring authenticati
 
 ## Licensing
 
-By submitting a contribution to OpenRing, you agree that your contribution is licensed under the project's license (**GNU AGPL-3.0-or-later**).
+By submitting a contribution to Local Ring, you agree that your contribution is licensed under the project's license (**GNU AGPL-3.0-or-later**).

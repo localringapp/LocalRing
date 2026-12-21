@@ -1,6 +1,6 @@
 # Third-Party Notices & Attributions
 
-OpenRing is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
+Local Ring is licensed under the GNU Affero General Public License v3.0 or later (see `LICENSE`).
 It builds on protocol research and references from the following open-source projects:
 
 ---
@@ -43,10 +43,10 @@ SOFTWARE.
 - Reference: Oura Ring 4 support (PR #6086)
 - License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
-OpenRing is distributed under AGPL-3.0-or-later in alignment with Gadgetbridge's license terms.
+Local Ring is distributed under AGPL-3.0-or-later in alignment with Gadgetbridge's license terms.
 
 ---
 
 ## Trademarks
 
-Oura and Oura Ring are trademarks of Oura Health Oy. Apple, iPhone, Apple Watch, Apple Health, and HealthKit are trademarks of Apple Inc. OpenRing is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Oura Health Oy or Apple Inc.
+Oura and Oura Ring are trademarks of Oura Health Oy. Apple, iPhone, Apple Watch, Apple Health, and HealthKit are trademarks of Apple Inc. Local Ring is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Oura Health Oy or Apple Inc.

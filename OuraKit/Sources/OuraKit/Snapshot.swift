@@ -9,7 +9,7 @@ public enum AppGroup {
         if let configured = Bundle.main.object(forInfoDictionaryKey: "RingAppGroupID") as? String, !configured.isEmpty {
             return configured
         }
-        return "group.com.example.openring"
+        return "group.com.example.localring"
     }()
     public static var container: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: id) }
 }

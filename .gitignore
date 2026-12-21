@@ -3,12 +3,12 @@
 .swiftpm/
 DerivedData/
 build/
-ios/OpenRing.xcodeproj/
+ios/LocalRing.xcodeproj/
 ios/Config.local.xcconfig
 ios/App/Info.plist
-ios/App/OpenRing.entitlements
+ios/App/LocalRing.entitlements
 ios/Widget/Info.plist
-ios/Widget/OpenRingWidget.entitlements
+ios/Widget/LocalRingWidget.entitlements
 *.xcarchive
 *.ipa
 *.db

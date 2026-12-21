@@ -193,7 +193,7 @@ struct CalibrationView: View {
         List {
             let c = model.calibration
             Section {
-                Text("Ring uses the Apple Watch readings you share, with ring estimates for gaps and iPhone steps when neither device has readings. For personal adjustments, wear both during your usual activities and share Watch steps and active energy. Calories can still differ considerably.")
+                Text("Local Ring uses the Apple Watch readings you share, with ring estimates for gaps and iPhone steps when neither device has readings. For personal adjustments, wear both during your usual activities and share Watch steps and active energy. Calories can still differ considerably.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
@@ -201,7 +201,7 @@ struct CalibrationView: View {
             Section {
                 fitRows(c?.steps, pass: c?.stepsPass == true, unit: "steps")
             } header: { SettingsHeader("Steps") } footer: {
-                Text("Ring compares finished 15-minute periods with at least 10 minutes of overlap. Each adjustment needs at least 8 periods, activity on 3 days and a reasonable scale. Steps also need 1,000 Watch steps and correlation of at least 0.7. Detected riding and driving are excluded.")
+                Text("Local Ring compares finished 15-minute periods with at least 10 minutes of overlap. Each adjustment needs at least 8 periods, activity on 3 days and a reasonable scale. Steps also need 1,000 Watch steps and correlation of at least 0.7. Detected riding and driving are excluded.")
             }
             .panelRows()
             Section {
@@ -224,7 +224,7 @@ struct CalibrationView: View {
             } header: {
                 SettingsHeader("Heart rate")
             } footer: {
-                Text("This comparison is for context only. Ring never adjusts heart rate.")
+                Text("This comparison is for context only. Local Ring never adjusts heart rate.")
             }
             .panelRows()
             Section {
@@ -236,7 +236,7 @@ struct CalibrationView: View {
                     Text("No stretches where your iPhone counted steps yet.").foregroundStyle(Theme.inkSecondary)
                 }
             } header: { SettingsHeader("iPhone steps") } footer: {
-                Text("Only periods with at least 50 iPhone steps are shown. Ring uses the Watch for corrections.")
+                Text("Only periods with at least 50 iPhone steps are shown. Local Ring uses the Watch for corrections.")
             }
             .panelRows()
             Section {
@@ -245,14 +245,14 @@ struct CalibrationView: View {
                     if a.kcalPass, let k = a.kcal { DetailRow(label: "Calories", value: "ring × \(k.scale.formatted(.number.precision(.fractionLength(2))))") }
                     DetailRow(label: "Last checked", value: a.computed.formatted(date: .abbreviated, time: .shortened))
                 } else {
-                    Text("Collecting shared activity. Ring shows unadjusted estimates in the meantime.")
+                    Text("Collecting shared activity. Local Ring shows unadjusted estimates in the meantime.")
                         .foregroundStyle(Theme.inkSecondary)
                 }
                 if model.checkingActivity { ProgressView("Checking…") }
                 else { Button("Check again") { model.checkCalibration() }.disabled(!model.healthConnected) }
             } header: { SettingsHeader("In use") } footer: {
                 Text(model.healthConnected
-                     ? "Ring checks up to 90 days on this iPhone about every six hours while in use, or when you ask. A previous adjustment can remain active through gaps in wear. It expires when its last overlap is more than 90 days old. Ring never writes to Apple Health."
+                     ? "Local Ring checks up to 90 days on this iPhone about every six hours while in use, or when you ask. A previous adjustment can remain active through gaps in wear. It expires when its last overlap is more than 90 days old. Local Ring never writes to Apple Health."
                      : "Connect Apple Health first (Ring, Apple Health).")
             }
             .panelRows()

@@ -1,8 +1,8 @@
-# OpenRing iPhone app + Lock Screen / Home Screen widgets.
+# Local Ring iPhone app + Lock Screen / Home Screen widgets.
 # Generate the Xcode project with: xcodegen generate
 # Configure your Apple signing team and bundle ID in Config.local.xcconfig
 # (copy from Config.local.xcconfig.example).
-name: OpenRing
+name: LocalRing
 options:
   deploymentTarget:
     iOS: "18.0"
@@ -21,13 +21,13 @@ settings:
     CURRENT_PROJECT_VERSION: "1"
     INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: "NO"
 targets:
-  OpenRing:
+  LocalRing:
     type: application
     platform: iOS
     sources: [App, Shared]
     dependencies:
       - package: OuraKit
-      - target: OpenRingWidget
+      - target: LocalRingWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
@@ -35,11 +35,11 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     scheme:
-      testTargets: [OpenRingUITests]
+      testTargets: [LocalRingUITests]
     info:
       path: App/Info.plist
       properties:
-        CFBundleDisplayName: OpenRing
+        CFBundleDisplayName: Local Ring
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         RingAppGroupID: "$(APP_GROUP_ID)"
@@ -49,14 +49,14 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSBluetoothAlwaysUsageDescription: OpenRing connects to your Oura Ring 4 over Bluetooth to download your readings.
-        NSHealthShareUsageDescription: View steps and active energy shared by your apps. For ongoing totals and Apple Watch comparisons, you can also share heart rate and workouts. OpenRing never writes to Apple Health.
-        NSHealthUpdateUsageDescription: OpenRing reads the activity you choose for comparisons. It does not add, edit or delete Apple Health records.
+        NSBluetoothAlwaysUsageDescription: Local Ring connects to your Oura Ring 4 over Bluetooth to download your readings.
+        NSHealthShareUsageDescription: View steps and active energy shared by your apps. For ongoing totals and Apple Watch comparisons, you can also share heart rate and workouts. Local Ring never writes to Apple Health.
+        NSHealthUpdateUsageDescription: Local Ring reads the activity you choose for comparisons. It does not add, edit or delete Apple Health records.
         NSCameraUsageDescription: Scan a code on your other iPhone to transfer your ring pairing. No photos are saved.
         NSFaceIDUsageDescription: Verify that you want to transfer your ring pairing or erase your local data and keys.
-        NSMotionUsageDescription: If enabled, OpenRing uses motion to detect rides and leave driving and cycling out of step estimates.
-        NSLocationWhenInUseUsageDescription: If you choose route recording, OpenRing uses location for the route, distance and speed of bicycle rides.
-        NSLocationAlwaysAndWhenInUseUsageDescription: When you turn on route recording, OpenRing uses background location to record your route when your iPhone detects a ride, even with OpenRing off screen.
+        NSMotionUsageDescription: If enabled, Local Ring uses motion to detect rides and leave driving and cycling out of step estimates.
+        NSLocationWhenInUseUsageDescription: If you choose route recording, Local Ring uses location for the route, distance and speed of bicycle rides.
+        NSLocationAlwaysAndWhenInUseUsageDescription: When you turn on route recording, Local Ring uses background location to record your route when your iPhone detects a ride, even with Local Ring off screen.
         UIBackgroundModes: [bluetooth-central, fetch, location, processing]
         BGTaskSchedulerPermittedIdentifiers:
           - "$(APP_BUNDLE_ID).sync"
@@ -68,14 +68,14 @@ targets:
         NSAccessorySetupBluetoothCompanyIdentifiers: ["02B2"]
         ITSAppUsesNonExemptEncryption: false
     entitlements:
-      path: App/OpenRing.entitlements
+      path: App/LocalRing.entitlements
       properties:
         com.apple.security.application-groups:
           - "$(APP_GROUP_ID)"
         com.apple.developer.healthkit: true
         com.apple.developer.healthkit.access: []
         com.apple.developer.healthkit.background-delivery: true
-  OpenRingWidget:
+  LocalRingWidget:
     type: app-extension
     platform: iOS
     sources: [Widget, Shared]
@@ -90,23 +90,23 @@ targets:
     info:
       path: Widget/Info.plist
       properties:
-        CFBundleDisplayName: OpenRing
+        CFBundleDisplayName: Local Ring
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         RingAppGroupID: "$(APP_GROUP_ID)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     entitlements:
-      path: Widget/OpenRingWidget.entitlements
+      path: Widget/LocalRingWidget.entitlements
       properties:
         com.apple.security.application-groups:
           - "$(APP_GROUP_ID)"
-  OpenRingUITests:
+  LocalRingUITests:
     type: bundle.ui-testing
     platform: iOS
     sources: [UITests]
     dependencies:
-      - target: OpenRing
+      - target: LocalRing
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: "$(APP_BUNDLE_ID).uitests"

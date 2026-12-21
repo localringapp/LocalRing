@@ -148,7 +148,7 @@ struct OnboardingView: View {
 
     private var welcome: some View {
         VStack(spacing: 4) {
-            step("OpenRing", "Track sleep with Oura Ring 4 or view activity from Apple Health. Your readings stay on this iPhone.") { ring }
+            step("Local Ring", "Track sleep with Oura Ring 4 or view activity from Apple Health. Your readings stay on this iPhone.") { ring }
             primary("Get started") { page = 1 }
             Button("Explore a sample day") { sample = true }
                 .accessibilityIdentifier("WelcomePreview")
@@ -177,7 +177,7 @@ struct OnboardingView: View {
 
     private var health: some View {
         VStack {
-            step("Apple Health", "Optional. Share steps, active calories, heart rate and workouts for daily totals and Watch comparisons. Ring never writes to Health. For a one-time look at activity from another app, choose Not now and open Activity by app in Today.") {
+            step("Apple Health", "Optional. Share steps, active calories, heart rate and workouts for daily totals and Watch comparisons. Local Ring never writes to Health. For a one-time look at activity from another app, choose Not now and open Activity by app in Today.") {
                 Image(systemName: model.healthConnected ? "checkmark.circle" : "heart.text.square")
                     .font(.system(size: 54, weight: .light))
                     .foregroundStyle(model.healthConnected ? Theme.readiness : Theme.heart)
@@ -217,7 +217,7 @@ struct OnboardingView: View {
             if !weightFocused {
                 Spacer(minLength: Theme.Space.s)
                 Text("About you").serifTitle(.largeTitle).foregroundStyle(Theme.ink)
-                Text("Weight is optional. Ring uses it on this iPhone to estimate active calories. You can change it later.")
+                Text("Weight is optional. Local Ring uses it on this iPhone to estimate active calories. You can change it later.")
                     .foregroundStyle(Theme.inkSecondary)
                     .multilineTextAlignment(.center)
             }
@@ -515,7 +515,7 @@ struct PairRingContent: View {
             Button("Pair my unassigned ring") { model.pair() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Continue only with your own unassigned or already reset Oura Ring 4. Ring sets a pairing key, updates the clock and enables activity, heart rate and blood oxygen sensing. This can interrupt other apps. Don’t reset a ring to try the preview.")
+            Text("Continue only with your own unassigned or already reset Oura Ring 4. Local Ring sets a pairing key, updates the clock and enables activity, heart rate and blood oxygen sensing. This can interrupt other apps. Don’t reset a ring to try the preview.")
         }
         .onAppear { btDenied = model.bluetoothDenied }
         .onChange(of: scenePhase) { _, phase in if phase == .active { btDenied = model.bluetoothDenied } }
@@ -564,10 +564,10 @@ struct PairRingContent: View {
 
     private var bluetoothWarning: some View {
         VStack(spacing: Theme.Space.s) {
-            Text("Bluetooth permission is off for Ring.")
+            Text("Bluetooth permission is off for Local Ring.")
                 .font(.subheadline.weight(.medium))
                 .foregroundStyle(Theme.warning)
-            Text("Turn on Bluetooth in Settings → Apps → Ring, then come back here.")
+            Text("Turn on Bluetooth in Settings → Apps → Local Ring, then come back here.")
                 .font(.footnote)
                 .foregroundStyle(Theme.inkSecondary)
                 .multilineTextAlignment(.center)

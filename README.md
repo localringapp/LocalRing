@@ -1,15 +1,22 @@
-# OpenRing
+# Local Ring
 
+[![Tests](https://github.com/nickwells01/LocalRing/actions/workflows/ci.yml/badge.svg)](https://github.com/nickwells01/LocalRing/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform: iOS 18+](https://img.shields.io/badge/iOS-18%2B-lightgrey.svg)](ios/project.yml)
 [![Sponsor](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/nickwells01)
-[![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy_me_a_beer-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/openring)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy_me_a_beer-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/localring)
 
-An independent, local-first iPhone app and Lock Screen widget for **Oura Ring 4** — built in Swift & SwiftUI.
+An independent iPhone app and Lock Screen widget for **Oura Ring 4** that keeps your data on your phone. It talks to the ring directly over Bluetooth, with no account, server, analytics or ads. Built in Swift and SwiftUI.
 
-OpenRing talks directly to your ring over Bluetooth Low Energy, stores your history in an on-device SQLite database excluded from backups, and never uses an account, server, analytics SDK, or ad network.
+<p align="center">
+  <img src="docs/screenshots/welcome.png" width="32%" alt="Welcome screen with a preview of the day dial" />
+  <img src="docs/screenshots/sample-day.png" width="32%" alt="The day dial showing a fictional sample day" />
+  <img src="docs/screenshots/activity-by-app.png" width="32%" alt="Activity by app, comparing made-up sources" />
+</p>
 
-> **Independent project & wellness disclaimer:** OpenRing is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Oura Health Oy**. Oura and Oura Ring are trademarks of Oura Health Oy. Measurements and scores are personal wellness estimates only — do not use them to diagnose, treat, or make medical decisions.
+<p align="center"><sub>iPhone Duo simulator. All readings shown are fictional.</sub></p>
+
+> **Independent project & wellness disclaimer:** Local Ring is an independent open-source project and is **not affiliated with, endorsed by, or sponsored by Oura Health Oy**. Oura and Oura Ring are trademarks of Oura Health Oy. Measurements and scores are personal wellness estimates only — do not use them to diagnose, treat, or make medical decisions.
 
 ---
 
@@ -19,7 +26,7 @@ OpenRing talks directly to your ring over Bluetooth Low Energy, stores your hist
 - **100% on-device storage** — SQLite database protected with `CompleteUntilFirstUserAuthentication` and excluded from iCloud/iTunes backups; 16-byte ring auth key stored in the iOS Keychain (`ThisDeviceOnly`).
 - **Day Dial & Trends** — sleep, resting heart rate, HRV, skin temperature deviation, readiness score, steps, calories, and optional bike ride detection.
 - **On-demand spot readings** — live heart rate, HRV, and spot blood oxygen.
-- **Read-only Apple Health integration** — compare your ring against Apple Watch / iPhone totals, view a one-time 7-day **Activity by app** breakdown, and run per-wearer step/calorie calibration automatically on-device. OpenRing never writes to Apple Health.
+- **Read-only Apple Health integration** — compare your ring against Apple Watch / iPhone totals, view a one-time 7-day **Activity by app** breakdown, and run per-wearer step/calorie calibration automatically on-device. Local Ring never writes to Apple Health.
 - **Lock Screen & Home Screen widgets** (`WidgetKit`) powered by an on-device App Group snapshot.
 - **Offline two-phone key transfer** — encrypted QR handoff protected by Face ID / Touch ID / passcode so you can move to a new iPhone without resetting your ring.
 - **Explore without pairing** — built-in fictional sample day and read-only Activity by app mode work with no ring or permissions.
@@ -29,7 +36,7 @@ OpenRing talks directly to your ring over Bluetooth Low Energy, stores your hist
 
 ## Important before pairing a ring
 
-- OpenRing installs its own 16-byte authentication key onto a **spare, unassigned, or freshly factory-reset Oura Ring 4** (blinking blue on its charger).
+- Local Ring installs its own 16-byte authentication key onto a **spare, unassigned, or freshly factory-reset Oura Ring 4** (blinking blue on its charger).
 - **Do not reset your everyday ring** unless you understand that a factory reset erases unsynced readings on the ring and disconnects it from the official Oura app.
 - To try the interface first without touching your ring, tap **Explore a sample day** or **Activity by app** on the welcome screen.
 
@@ -39,17 +46,17 @@ OpenRing talks directly to your ring over Bluetooth Low Energy, stores your hist
 
 ### Requirements
 
-- A Mac with **Xcode 16+** (iOS 18 SDK or newer)
+- A Mac with **Xcode 27.1 or later** (the iPhone Duo layouts need the iOS 27.1 SDK)
 - **[XcodeGen](https://github.com/yonaskolb/XcodeGen)** (`brew install xcodegen`)
 - An iPhone running **iOS 18 or later**
-- An Apple Developer account (a **free Apple ID** can build and run on your own iPhone for 7 days at a time, though **paid Apple Developer** accounts are required for App Group widgets, HealthKit background delivery, and 1-year signing)
+- An Apple developer account for signing. It has been tested with a paid membership only. Apps signed with a free Apple ID stop opening after 7 days and have to be reinstalled, and some capabilities may be unavailable.
 
 ### Steps
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/nickwells01/OpenRing.git
-   cd OpenRing
+   git clone https://github.com/nickwells01/LocalRing.git
+   cd LocalRing
    ```
 
 2. **Create your local signing config**
@@ -59,16 +66,16 @@ OpenRing talks directly to your ring over Bluetooth Low Energy, stores your hist
    Edit `ios/Config.local.xcconfig` and fill in your Apple Team ID and a unique reverse-DNS bundle ID:
    ```text
    DEVELOPMENT_TEAM = YOUR_TEAM_ID
-   APP_BUNDLE_ID = com.yourname.openring
-   APP_GROUP_ID = group.com.yourname.openring
+   APP_BUNDLE_ID = com.yourname.localring
+   APP_GROUP_ID = group.com.yourname.localring
    ```
-   *(If you use a free Apple ID without App Groups or HealthKit background delivery, you can also remove the widget target or toggle capabilities in Xcode's **Signing & Capabilities** tab.)*
+
 
 3. **Generate the Xcode project & run**
    ```bash
    cd ios
    xcodegen generate
-   open OpenRing.xcodeproj
+   open LocalRing.xcodeproj
    ```
    Select your iPhone as the run destination in Xcode and press **Run (`⌘R`)**.
 
@@ -93,19 +100,16 @@ swift test --package-path OuraKit
 
 ## Support / buy me a beer
 
-OpenRing is free and open source — no subscriptions, no ads, and no tracking. If it's useful to you and you'd like to buy me a beer to support maintenance:
+Local Ring is free and open source — no subscriptions, no ads, and no tracking. If it's useful to you and you'd like to buy me a beer to support maintenance:
 
 - **GitHub Sponsors:** [github.com/sponsors/nickwells01](https://github.com/sponsors/nickwells01)
-- **Ko-fi:** [ko-fi.com/openring](https://ko-fi.com/openring)
-<!-- Uncomment and add your handle once created:
-- **Buy Me a Coffee:** [buymeacoffee.com/YOUR_BMC_HANDLE](https://buymeacoffee.com/YOUR_BMC_HANDLE)
--->
+- **Ko-fi:** [ko-fi.com/localring](https://ko-fi.com/localring)
 
 ---
 
 ## License & credits
 
-OpenRing is licensed under the **GNU Affero General Public License v3.0 or later** ([`LICENSE`](LICENSE)).
+Local Ring is licensed under the **GNU Affero General Public License v3.0 or later** ([`LICENSE`](LICENSE)).
 
 Protocol documentation and references build on open-source community research:
 - **[open_oura](https://github.com/Th0rgal/open_oura)** by Thomas Marchand — MIT License (full notice in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and bundled in the app's About screen).

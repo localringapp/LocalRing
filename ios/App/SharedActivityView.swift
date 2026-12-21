@@ -78,7 +78,7 @@ struct SharedActivityView: View {
             } else if finished && !loading {
                 Section {
                     Text("No shared activity yet").serifTitle(.title2)
-                    Text("Sync your usual app. Check that it writes steps or active energy to Apple Health and that Ring can read them. In Health, tap your profile and open Apps.")
+                    Text("Sync your usual app. Check that it writes steps or active energy to Apple Health and that Local Ring can read them. In Health, tap your profile and open Apps.")
                 }
                 .panelRows()
             }
@@ -103,7 +103,7 @@ struct SharedActivityView: View {
                         .frame(minHeight: 44)
                 }
             } footer: {
-                Text("This view reads only steps and active energy. It keeps the results on screen until you leave. They stay separate from Today, personal calibration and the optional ongoing Health connection. Ring never writes to Health.")
+                Text("This view reads only steps and active energy. It keeps the results on screen until you leave. They stay separate from Today, personal calibration and the optional ongoing Health connection. Local Ring never writes to Health.")
             }
             .panelRows()
         }
@@ -188,7 +188,7 @@ struct SharedActivityView: View {
         } catch {
             guard request == id, !Task.isCancelled else { return }
             finished = false
-            status = "Can’t read Apple Health. Unlock this iPhone and check Health access for Ring."
+            status = "Can’t read Apple Health. Unlock this iPhone and check Health access for Local Ring."
         }
     }
 

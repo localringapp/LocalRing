@@ -49,7 +49,7 @@ struct RingWidgets: WidgetBundle {
 struct RingWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "RingSummary", provider: Provider()) { RingWidgetView(entry: $0).privacySensitive() }
-            .configurationDisplayName("Ring summary")
+            .configurationDisplayName("Local Ring summary")
             .description("Your last 24 hours on one dial: sleep, activity and readiness.")
             .supportedFamilies([.accessoryCircular, .accessoryRectangular, .accessoryInline, .systemSmall, .systemMedium])
     }

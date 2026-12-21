@@ -154,7 +154,7 @@ final class AccessorySetup {
                 guard self.attempt == token, self.pending != nil, !self.sheetUp else { return }
                 if let id = self.freshAuthorizedRing { self.finish(.authorized(id)) }
                 else if self.removeFailed {
-                    self.finish(.failed("couldn't remove the old ring record — remove it in Settings, Apps, Ring, and forget Oura Ring in Settings, Bluetooth"))
+                    self.finish(.failed("couldn't remove the old ring record — remove it in Settings, Apps, Local Ring, and forget Oura Ring in Settings, Bluetooth"))
                 }
                 else { self.finish(.failed("the sheet closed before the ring was added")) }
             }

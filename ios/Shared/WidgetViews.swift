@@ -105,7 +105,7 @@ struct RectangularView: View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 4) {
                 Image(systemName: entry.shows(.steps) ? "figure.walk" : "circle.circle")
-                Text(entry.shows(.steps) ? "\(num(s.steps)) steps" : "Ring").font(.headline)
+                Text(entry.shows(.steps) ? "\(num(s.steps)) steps" : "Local Ring").font(.headline)
                 if entry.stale { staleClock().font(.caption2) }
             }
             .widgetAccentable()
@@ -122,7 +122,7 @@ struct InlineView: View {
     var body: some View {
         let parts = (entry.shows(.steps) ? ["\(num(entry.summary.steps)) steps"] : [])
             + (entry.shows(.hrv) ? ["HRV \(num(entry.summary.hrv))"] : [])
-        Text("\(entry.stale ? "⏱ " : "")\(parts.isEmpty ? "Ring" : parts.joined(separator: " · "))")
+        Text("\(entry.stale ? "⏱ " : "")\(parts.isEmpty ? "Local Ring" : parts.joined(separator: " · "))")
     }
 }
 

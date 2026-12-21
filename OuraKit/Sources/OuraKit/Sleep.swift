@@ -5,7 +5,7 @@
 // sleep studies score a wrist recorder: still means asleep, sustained movement means awake.
 // Lying awake without moving therefore counts as sleep. Deep and REM are not estimated: a rule
 // built from breathing and heart rate alone is unreliable without ground-truth staging,
-// so OpenRing reports total sleep and movement-based awake periods instead.
+// so Local Ring reports total sleep and movement-based awake periods instead.
 import Foundation
 
 public struct SleepNight: Codable, Equatable {

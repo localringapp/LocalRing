@@ -108,7 +108,7 @@ private struct TransferSheet: View {
             ScrollView {
                 VStack(spacing: Theme.Space.xl) {
                     if scanning {
-                        Text("Point this iPhone at the code in Ring on your other iPhone.")
+                        Text("Point this iPhone at the code in Local Ring on your other iPhone.")
                         TransferScanner { value in
                             scanning = false
                             scanResult(value)
@@ -129,7 +129,7 @@ private struct TransferSheet: View {
                     }
                     if working { ProgressView() }
                     if !imported {
-                        Text("Use both iPhones together with the latest version of Ring. Only the pairing key moves. History and settings stay on this phone. Keep the codes private.")
+                        Text("Use both iPhones together with the latest version of Local Ring. Only the pairing key moves. History and settings stay on this phone. Keep the codes private.")
                             .font(.footnote).foregroundStyle(Theme.inkSecondary)
                     }
                 }
@@ -173,7 +173,7 @@ private struct TransferSheet: View {
             Button("Scan again") { self.request = nil }
         } else {
             Text("Start on the new iPhone").serifTitle(.title2)
-            Text("Open Ring there and choose Move from another iPhone. Scan the code it shows with this phone.")
+            Text("Open Local Ring there and choose Move from another iPhone. Scan the code it shows with this phone.")
             primary("Scan new iPhone") { scan() }
         }
     }
@@ -195,7 +195,7 @@ private struct TransferSheet: View {
             }
         } else if let candidate {
             Text("Use this pairing key?").serifTitle(.title2)
-            Text(model.hasKey ? "The current key will be set aside under Earlier keys. Your history stays here." : "Ring will save it to the Keychain on this iPhone.")
+            Text(model.hasKey ? "The current key will be set aside under Earlier keys. Your history stays here." : "Local Ring will save it to the Keychain on this iPhone.")
             primary("Save pairing key") {
                 guard model.acceptMove(candidate) else { problem = model.lastError ?? "Wait for the current sync to finish and try again."; return }
                 self.candidate = nil
@@ -205,7 +205,7 @@ private struct TransferSheet: View {
             }
         } else if let receiver {
             Text("Show this to your old iPhone").serifTitle(.title2)
-            Text("On that phone, open Ring → Advanced → Move to a new iPhone. Scan this code there and check the letters and numbers match.")
+            Text("On that phone, open Local Ring → Advanced → Move to a new iPhone. Scan this code there and check the letters and numbers match.")
             TransferQR(message: receiver.request)
             recipientLabel(receiver.request)
             primary("Scan reply") { scan() }
@@ -248,7 +248,7 @@ private struct TransferSheet: View {
             } else if let receiver {
                 candidate = try receiver.open(text)
             }
-        } catch { problem = "That code doesn't match this step. Scan the code on the other iPhone in Ring." }
+        } catch { problem = "That code doesn't match this step. Scan the code on the other iPhone in Local Ring." }
     }
 
     private func authorize(_ request: String) {

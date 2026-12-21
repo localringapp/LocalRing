@@ -85,7 +85,7 @@ final class RideTracker: NSObject, CLLocationManagerDelegate, @unchecked Sendabl
             if !requestedAlways { requestedAlways = true; lm.requestAlwaysAuthorization() }
             watch()
         case .authorizedAlways: watch()
-        default: stop(); onStatus("Location is off for Ring. Turn it on in Settings, Privacy, Location Services.")
+        default: stop(); onStatus("Location is off for Local Ring. Turn it on in Settings, Privacy, Location Services.")
         }
     }
 
@@ -209,6 +209,6 @@ final class RideTracker: NSObject, CLLocationManagerDelegate, @unchecked Sendabl
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         guard enabled else { return }
         if (error as? CLError)?.code == .denied { stop() }
-        onStatus("Location is unavailable. Check the location permission for Ring in Settings.")
+        onStatus("Location is unavailable. Check the location permission for Local Ring in Settings.")
     }
 }

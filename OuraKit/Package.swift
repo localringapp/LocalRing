@@ -1,5 +1,5 @@
 // swift-tools-version:6.0
-// Shared core for OpenRing: BLE wire protocol, history sync, event decoders,
+// Shared core for Local Ring: BLE wire protocol, history sync, event decoders,
 // local SQLite event store, daily summaries, activity calibration, and widget snapshot.
 import PackageDescription
 

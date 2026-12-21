@@ -322,16 +322,16 @@ struct HealthSection: View {
                 Text(status).font(.footnote).foregroundStyle(Theme.inkSecondary)
             }
             if model.healthConnected || model.hasHealthCopies {
-                Button("Remove Health data from Ring", role: .destructive) { disconnect = true }
+                Button("Remove Health data from Local Ring", role: .destructive) { disconnect = true }
                     .disabled(model.updatingHealth)
                     .confirmationDialog("Disconnect Apple Health?", isPresented: $disconnect, titleVisibility: .visible) {
                         Button("Disconnect and remove local copies", role: .destructive) { model.disconnectHealth() }
                     } message: {
-                        Text("Ring will remove its copies of Health readings, workouts and personal corrections. Your ring readings and the originals in Apple Health will stay intact.")
+                        Text("Local Ring will remove its copies of Health readings, workouts and personal corrections. Your ring readings and the originals in Apple Health will stay intact.")
                     }
             }
         } header: { SettingsHeader("Apple Health") } footer: {
-            Text("Optional and read-only. Use your Watch for personal comparisons and your iPhone for step gaps. To change or revoke access, open Health → your profile → Apps → Ring.")
+            Text("Optional and read-only. Use your Watch for personal comparisons and your iPhone for step gaps. To change or revoke access, open Health → your profile → Apps → Local Ring.")
         }
         .panelRows()
     }
@@ -359,7 +359,7 @@ struct RidesSection: View {
                 .confirmationDialog("Record ride locations?", isPresented: $routes, titleVisibility: .visible) {
                     Button("Enable route recording") { model.setRoutes(true) }
                 } message: {
-                    Text("When this iPhone detects cycling, Ring can save your path, speed and distance here, even in the background. Detection can mistake other travel for cycling.")
+                    Text("When this iPhone detects cycling, Local Ring can save your path, speed and distance here, even in the background. Detection can mistake other travel for cycling.")
                 }
                 if model.trackRides {
                     DetailRow(label: "Location", value: model.locationAlways ? "Always" : "needs Always")
@@ -378,7 +378,7 @@ struct RidesSection: View {
                     Text("Recording will stop for each type you remove. Deleting motion may change step estimates. This can’t be undone.")
                 }
         } header: { SettingsHeader("Rides") } footer: {
-            Text("Optional. Motion helps exclude driving and cycling from steps. Route recording needs location access while using Ring, then Always for background rides. Turning it off keeps existing routes until you remove them.")
+            Text("Optional. Motion helps exclude driving and cycling from steps. Route recording needs location access while using Local Ring, then Always for background rides. Turning it off keeps existing routes until you remove them.")
         }
         .tint(Theme.accent)
         .panelRows()
@@ -425,7 +425,7 @@ struct AdvancedView: View {
                     .disabled(model.busy != nil)
                 if hasEarlierKeys { NavigationLink("Earlier keys") { EarlierKeysView() } }
             } header: { SettingsHeader("Change phones") } footer: {
-                Text("Both phones need this version of Ring. The pairing key moves directly between them. Readings and settings stay on their original phone.")
+                Text("Both phones need this version of Local Ring. The pairing key moves directly between them. Readings and settings stay on their original phone.")
             }
             .panelRows()
             Section {
@@ -447,7 +447,7 @@ struct AdvancedView: View {
                     }
                 }
             } header: { SettingsHeader("Background sync") } footer: {
-                Text("Keep the ring nearby and Bluetooth on. iOS determines when Ring can sync in the background. Open Ring to check for new readings.")
+                Text("Keep the ring nearby and Bluetooth on. iOS determines when Local Ring can sync in the background. Open Local Ring to check for new readings.")
             }
             .panelRows()
             Section {
@@ -505,7 +505,7 @@ struct EarlierKeysView: View {
                     Text("Wait for \(busy.lowercased()) to finish.").font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
             } footer: {
-                Text("Newest first. If a transfer or setup changed the key, you can try an earlier one without resetting the ring. Ring keeps the current key so you can switch back.")
+                Text("Newest first. If a transfer or setup changed the key, you can try an earlier one without resetting the ring. Local Ring keeps the current key so you can switch back.")
             }
             .panelRows()
         }
@@ -553,7 +553,7 @@ struct AboutView: View {
                 VStack(spacing: Theme.Space.m) {
                     Image(systemName: "circle.circle").font(.system(size: 44, weight: .light)).foregroundStyle(Theme.accent)
                         .accessibilityHidden(true)
-                    Text("OpenRing").serifTitle(.title).foregroundStyle(Theme.ink)
+                    Text("Local Ring").serifTitle(.title).foregroundStyle(Theme.ink)
                     Text("Version \(version)").font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
                 .frame(maxWidth: .infinity)
@@ -562,28 +562,28 @@ struct AboutView: View {
             }
             Section {
                 NavigationLink("Data & Privacy") { DataPrivacy() }
-                Text("Ring connects to your ring over Bluetooth and keeps its readings on this iPhone. Apple Health is optional and read-only. There’s no Ring account, server or tracking.")
+                Text("Local Ring connects to your ring over Bluetooth and keeps its readings on this iPhone. Apple Health is optional and read-only. There’s no Local Ring account, server or tracking.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
             } header: {
                 SettingsHeader("Your data")
             }
             .panelRows()
             Section {
-                Text("Movement helps estimate sleep, so lying awake and still can count as asleep. Ring does not estimate REM or deep sleep. Readiness compares overnight signals with your recent history. With enough time wearing both devices, Ring can adjust its step and calorie estimates using your own Apple Watch. Calories in particular can vary considerably.")
+                Text("Movement helps estimate sleep, so lying awake and still can count as asleep. Local Ring does not estimate REM or deep sleep. Readiness compares overnight signals with your recent history. With enough time wearing both devices, Local Ring can adjust its step and calorie estimates using your own Apple Watch. Calories in particular can vary considerably.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
             } header: {
                 SettingsHeader("How the numbers are made")
             }
             .panelRows()
             Section {
-                Text("For personal wellness only. Do not use readings to diagnose or treat a medical condition. Ring is independent of Oura. Oura Ring is a trademark of Oura Health Oy.")
+                Text("For personal wellness only. Do not use readings to diagnose or treat a medical condition. Local Ring is independent of Oura. Oura Ring is a trademark of Oura Health Oy.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
             } header: {
                 SettingsHeader("Good to know")
             }
             .panelRows()
             Section {
-                Text("OpenRing is open source under GNU AGPL-3.0-or-later. Protocol references include open_oura (MIT) by Thomas Marchand and Gadgetbridge (AGPL-3.0-or-later) by the Gadgetbridge contributors.")
+                Text("Local Ring is open source under GNU AGPL-3.0-or-later. Protocol references include open_oura (MIT) by Thomas Marchand and Gadgetbridge (AGPL-3.0-or-later) by the Gadgetbridge contributors.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 if let url = Bundle.main.url(forResource: "OpenOuraLicense", withExtension: "txt"),
                    let terms = try? String(contentsOf: url, encoding: .utf8) {

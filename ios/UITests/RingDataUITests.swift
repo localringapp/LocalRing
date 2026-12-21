@@ -331,7 +331,7 @@ final class DeviceOnlyUITests: XCTestCase {
         XCTAssertTrue(privacy.waitForExistence(timeout: 20))
         if !privacy.isHittable { app.swipeUp() }
         privacy.tapWhenReady()
-        let erase = app.buttons["Erase Ring data on this iPhone"]
+        let erase = app.buttons["Erase Local Ring data on this iPhone"]
         for _ in 0..<7 where !erase.isHittable { app.swipeUp() }
         erase.tapWhenReady()
         XCTAssertTrue(app.buttons["Erase data and pairing keys"].waitForExistence(timeout: 5))

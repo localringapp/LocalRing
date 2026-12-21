@@ -1,4 +1,4 @@
-name: OuraKit Tests
+name: Tests
 
 on:
   push:
@@ -7,8 +7,16 @@ on:
 
 jobs:
   test:
-    runs-on: macos-15
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Run OuraKit unit tests
         run: swift test --package-path OuraKit
+      - name: Install XcodeGen
+        run: command -v xcodegen || brew install xcodegen
+      - name: Build the app and widget for the simulator
+        run: |
+          cd ios
+          xcodegen generate
+          xcodebuild build -project LocalRing.xcodeproj -scheme LocalRing \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO

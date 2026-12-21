@@ -28,7 +28,7 @@ import WidgetKit
 @MainActor
 final class RingModel: ObservableObject {
     static let shared = RingModel()
-    private nonisolated static var bundlePrefix: String { Bundle.main.bundleIdentifier ?? "com.example.openring" }
+    private nonisolated static var bundlePrefix: String { Bundle.main.bundleIdentifier ?? "com.example.localring" }
     nonisolated static var refreshTaskID: String { "\(bundlePrefix).sync" }
     /// Runs even after a swipe-away (Apple DTS, forum 840468), usually overnight on the charger.
     nonisolated static var processingTaskID: String { "\(bundlePrefix).process" }
@@ -419,7 +419,7 @@ final class RingModel: ObservableObject {
             refresh()
             if Self.launch.bluetooth || Self.launch.location { rearm() }
         } catch {
-            lastError = "Unlock your iPhone and try again. Ring needs its protected storage and Keychain to open."
+            lastError = "Unlock your iPhone and try again. Local Ring needs its protected storage and Keychain to open."
             return
         }
         guard let store else { return }
@@ -1098,11 +1098,11 @@ final class RingModel: ObservableObject {
         let context = LAContext()
         do {
             let verified = try await context.evaluatePolicy(.deviceOwnerAuthentication,
-                localizedReason: "Erase this iPhone’s Ring history, profile and pairing keys.")
+                localizedReason: "Erase this iPhone’s Local Ring history, profile and pairing keys.")
             guard verified else { return }
         } catch {
             if let reason = error as? LAError, [.userCancel, .systemCancel, .appCancel].contains(reason.code) { return }
-            eraseNotice = "Verify with Face ID, Touch ID or your iPhone passcode to erase Ring data. Nothing was erased."
+            eraseNotice = "Verify with Face ID, Touch ID or your iPhone passcode to erase Local Ring data. Nothing was erased."
             return
         }
         guard let store else { return }
@@ -1128,7 +1128,7 @@ final class RingModel: ObservableObject {
                 try store.eraseLocalHistory()
             }
         } catch {
-            eraseNotice = "Ring couldn’t erase the local database. Your keys are still on this iPhone. Check free space, unlock your phone and try again."
+            eraseNotice = "Local Ring couldn’t erase the local database. Your keys are still on this iPhone. Check free space, unlock your phone and try again."
             if trackRides { tracker.start() }
             watchHealth()
             startBluetooth()
