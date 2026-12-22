@@ -2,7 +2,7 @@
 // scroll position and a state, so tools/shots.sh can photograph every screen in the simulator
 // without tapping. Release builds ignore all of it.
 //   -shot today|trends|ring|advanced|about|calibration|layout|measure|widgets|moveout|movein
-//   -shotScroll <panel id>      -shotState empty|error|syncing      -shotFocus <trend title>
+//   -shotScroll <panel id>      -shotState empty|error|syncing|searching      -shotFocus <trend title>
 // Any @AppStorage value can be set the same way (-readinessExpanded YES, -trendDays 30).
 import OuraKit
 import SwiftUI

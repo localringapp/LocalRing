@@ -76,6 +76,10 @@ struct TodayView: View {
                     ErrorBanner(text: err, retry: model.canSync && model.busy == nil ? { model.sync() } : nil)
                         .padding(.bottom, Theme.Space.l)
                         .transition(.opacity)
+                } else if model.ringOutOfReach {
+                    ErrorBanner(text: RingIssue.stillLooking)
+                        .padding(.bottom, Theme.Space.l)
+                        .transition(.opacity)
                 }
                 if model.storageReady && !model.isPaired {
                     VStack(alignment: .leading, spacing: Theme.Space.m) {
@@ -111,6 +115,7 @@ struct TodayView: View {
             .padding(.horizontal, Theme.Space.xl)
             .padding(.bottom, Theme.Space.xxl)
             .animation(Theme.Motion.when(reduceMotion, Theme.Motion.quick), value: model.lastError)
+            .animation(Theme.Motion.when(reduceMotion, Theme.Motion.quick), value: model.ringOutOfReach)
         }
         .scrollIndicators(.hidden)
         .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top < 4 } action: { atTop = $1 }

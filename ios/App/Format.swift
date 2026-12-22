@@ -69,6 +69,9 @@ enum Format {
 
 /// Keep these strings independent of the original BLE or filesystem error.
 extension RingIssue {
+    /// While a sync is still trying to connect.
+    static let stillLooking = "Still looking for your ring. Put it on its powered charger next to this iPhone. That can wake a ring that isn’t answering."
+
     var offerSettings: Bool { [.denied, .staleRecord, .off].contains(self) }
 
     var title: String {

@@ -150,7 +150,9 @@ struct RingHero: View {
                     .controlSize(.large)
                     .allowsHitTesting(model.canStartPairing)
                 }
-                if let err = model.lastError { Text(err).font(.footnote).foregroundStyle(Theme.warning).multilineTextAlignment(.center) }
+                if let err = model.lastError ?? (model.ringOutOfReach ? RingIssue.stillLooking : nil) {
+                    Text(err).font(.footnote).foregroundStyle(Theme.warning).multilineTextAlignment(.center)
+                }
             }
             .frame(maxWidth: beside ? 260 : nil, alignment: .leading)
         }

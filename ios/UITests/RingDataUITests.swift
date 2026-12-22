@@ -138,6 +138,16 @@ final class ProfileEntryUITests: XCTestCase {
         app.buttons["Clear"].firstMatch.tapWhenReady()
         f.typeOnPad("47")
         let link = app.buttons["Today screen"]
+        // The pad stays up, and its Clear and Done bar can lie over the link: a tap then lands on
+        // the bar. Scroll the link clear of it, in small drags that leave the pad where it is.
+        let bar = app.buttons["Done"].firstMatch
+        for _ in 0..<8 where !link.exists || link.frame.maxY > bar.frame.minY - 16 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.42))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.34)),
+                       withVelocity: .slow, thenHoldForDuration: 0.2)
+        }
+        XCTAssertTrue(app.keys["4"].exists, "the number pad is still up")
+        XCTAssertLessThan(link.frame.maxY, bar.frame.minY, "the link is clear of the keyboard's bar")
         XCTAssertTrue(link.hittable(within: 3), "the Today screen link shows above the keyboard (screen \(screen), field \(f.frame), link \(link.frame))")
         link.tap()
         XCTAssertTrue(app.navigationBars["Today screen"].waitForExistence(timeout: 10), "the Today screen opened")
@@ -384,5 +394,25 @@ final class TrendsVoiceOverUITests: XCTestCase {
         // Sleep reads as hours and minutes; nothing reads as a long decimal.
         XCTAssertTrue(values.contains { $0.range(of: #"^\d+h \d{2}m"#, options: .regularExpression) != nil }, "\(values.prefix(8))")
         XCTAssertFalse(values.contains { $0.range(of: #"\.\d{3,}"#, options: .regularExpression) != nil }, "\(values.prefix(8))")
+    }
+}
+
+final class SlowSyncUITests: XCTestCase {
+    override func setUp() { continueAfterFailure = false }
+
+    /// The ring takes 20 s to answer: the charger tip comes while the sync is still trying, and
+    /// goes once the ring is found, before the sync ends.
+    func testChargerTipComesAndGoes() {
+        let app = launch(["-shot", "today", "-shotState", "searching"])
+        let tip = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Still looking for your ring'")).firstMatch
+        let syncing = app.buttons["Syncing"].firstMatch
+        XCTAssertTrue(syncing.waitForExistence(timeout: 10))
+        XCTAssertFalse(tip.exists, "not before a connection normally takes")
+        XCTAssertTrue(tip.waitForExistence(timeout: 18))
+        XCTAssertTrue(syncing.exists, "still trying")
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "Slow sync"; shot.lifetime = .keepAlways; add(shot)
+        XCTAssertTrue(tip.waitForNonExistence(timeout: 12))
+        XCTAssertTrue(syncing.exists, "gone because the ring answered, not because the sync ended")
     }
 }

@@ -37,7 +37,16 @@ final class RingModel: ObservableObject {
     /// Today's daytime heart-rate readings, for the chart.
     @Published private(set) var bursts: [SummaryBuilder.Burst] = []
     @Published private(set) var lastSync: Date?
-    @Published private(set) var busy: String?
+    @Published private(set) var busy: String? {
+        didSet { if busy == nil { ringSearch?.cancel(); ringSearch = nil; ringOutOfReach = false } }
+    }
+    /// A sync has waited longer for the ring than a connection normally takes. It keeps trying,
+    /// for minutes, so the screen says what helps instead of only turning its spinner. (A ring that
+    /// stopped answering a tester's phone came back once it was on its charger.)
+    @Published private(set) var ringOutOfReach = false
+    private var ringSearch: Task<Void, Never>?
+    /// 221 of 224 logged connections took 10 s or less.
+    private static let usualConnect: Duration = .seconds(12)
     @Published private(set) var lastError: String?
     @Published private(set) var keyFingerprint: String?
     /// Events stored (Ring, Advanced). Counted off the main thread, a moment after new events
@@ -505,6 +514,7 @@ final class RingModel: ObservableObject {
             case "empty": today = .empty(Calendar.current.startOfDay(for: Date())); bursts = []; trend = []
             case "error": lastError = RingIssue.interrupted.summary
             case "syncing": busy = "Syncing"
+            case "searching": slowSyncDemo()
             default: break
             }
             #endif
@@ -640,14 +650,17 @@ final class RingModel: ObservableObject {
         // opens, which once gave the morning sync 20 s and scored readiness on half a night.
         let background = origin != .app
         lastSyncAttempt = Date()
-        run("Syncing", origin: origin, completion: completion) { [link, store, ringID] log in
+        let myRun = runID + 1 // the number `run` gives this sync
+        run("Syncing", origin: origin, completion: completion) { [weak self, link, store, ringID] log in
             let started = Date()
             let deadline = started.addingTimeInterval(background ? 20 : 300)
             // Failed connections are tried again; a background wake only while time is left.
             return try Retry.run(attempts: background ? 2 : 3, deadline: started.addingTimeInterval(background ? 25 : 300),
                                  log: log) { _ in
+                Task { @MainActor in self?.lookingForRing(run: myRun) }
                 try link.connect(knownID: ringID, scanSeconds: background ? 10 : 60)
                 defer { link.disconnect() }
+                Task { @MainActor in self?.foundRing(run: myRun) }
                 let ring = Ring(link: link, log: log)
                 let id = try ring.identity()
                 let r = try ring.sync(store: store, id: id, key: key, deadline: deadline)
@@ -655,6 +668,42 @@ final class RingModel: ObservableObject {
             }
         }
     }
+
+    /// Each attempt of a sync calls this; the count runs from the first one that hasn't connected.
+    private func lookingForRing(run: Int) {
+        guard runID == run, busy == "Syncing", ringSearch == nil else { return }
+        ringSearch = Task { [weak self] in
+            try? await Task.sleep(for: Self.usualConnect)
+            guard !Task.isCancelled, let self, self.runID == run, self.busy == "Syncing" else { return }
+            self.ringOutOfReach = true
+        }
+    }
+
+    private func foundRing(run: Int) {
+        guard runID == run else { return }
+        ringSearch?.cancel()
+        ringSearch = nil
+        ringOutOfReach = false
+    }
+
+    #if DEBUG
+    private var demoStarted = false
+    /// UI tests: a sync whose ring takes 20 s to answer, through the same steps as a real one.
+    private func slowSyncDemo() {
+        guard !demoStarted else { return }
+        demoStarted = true
+        let myRun = runID + 1
+        run("Syncing") { [weak self] _ in
+            for _ in 1...2 { // the second attempt must not start the count again
+                Task { @MainActor in self?.lookingForRing(run: myRun) }
+                Thread.sleep(forTimeInterval: 10)
+            }
+            Task { @MainActor in self?.foundRing(run: myRun) }
+            Thread.sleep(forTimeInterval: 8)
+            return nil
+        }
+    }
+    #endif
 
     /// Start the independent Health refresh even when Bluetooth is unavailable.
     private func readHealthAlongside(_ origin: SyncOrigin) {
