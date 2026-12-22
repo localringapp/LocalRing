@@ -11,6 +11,10 @@ An independent iPhone app and Lock Screen widget for **Oura Ring 4** that keeps 
 **More than raw readings.** Local Ring works out sleep and readiness scores on your phone, and shows your ring next to your Apple Watch and iPhone totals. Sleep is split into asleep and awake only. Deep and REM aren't shown because our estimates weren't believable.
 
 <p align="center">
+  <img src="docs/screenshots/demo.gif" width="45%" alt="A walk through the sample day and Activity by app, using fictional readings" />
+</p>
+
+<p align="center">
   <img src="docs/screenshots/welcome.png" width="32%" alt="Welcome screen with a preview of the day dial" />
   <img src="docs/screenshots/sample-day.png" width="32%" alt="The day dial showing a fictional sample day" />
   <img src="docs/screenshots/activity-by-app.png" width="32%" alt="Activity by app, comparing made-up sources" />
