@@ -8,6 +8,8 @@
 
 An independent iPhone app and Lock Screen widget for **Oura Ring 4** that keeps your data on your phone. It talks to the ring directly over Bluetooth, with no account, server, analytics or ads. Built in Swift and SwiftUI.
 
+**More than raw readings.** Local Ring works out sleep and readiness scores on your phone, and shows your ring next to your Apple Watch and iPhone totals. Sleep is split into asleep and awake only. Deep and REM aren't shown because our estimates weren't believable.
+
 <p align="center">
   <img src="docs/screenshots/welcome.png" width="32%" alt="Welcome screen with a preview of the day dial" />
   <img src="docs/screenshots/sample-day.png" width="32%" alt="The day dial showing a fictional sample day" />
