@@ -35,9 +35,9 @@ struct DataPrivacy: View {
             .panelRows()
 
             Section {
-                Text("Local Ring is open source and built locally from source. There is no developer server, analytics SDK, or crash reporting. Leave personal readings, keys, and routes out of any public issue reports.")
+                Text("If you installed Local Ring through TestFlight, Apple shares crash reports, basic usage and any feedback you send with the developer. If you built it from source, nothing is sent. Leave personal readings, transfer codes, routes and private screenshots out of feedback and public reports.")
                 Text("Local Ring is an independent wellness app for adults. Measurements and scores are estimates. Don’t use them to make medical decisions.")
-            } header: { SettingsHeader("Open-source build") }
+            } header: { SettingsHeader("Feedback and crash reports") }
             .panelRows()
 
             Section {
