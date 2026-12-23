@@ -536,8 +536,7 @@ public struct Ring {
     }
 
     /// Drain new history events into the store from the persisted cursor, then decode the new ones.
-    /// Sequence per Gadgetbridge's Ring 4 support: auth, radio sync mode, set time (its reply is
-    /// the dating anchor), event flags, features, batching, prepare history, fetch batches, radio idle.
+    /// The order of steps is in HistorySync.swift.
     /// `deadline` stops early (cursor saved) so a short background wake ends cleanly.
     /// `duringMeasurement`: a sync in the middle of a spot SpO2 reading, on a link that is already
     /// authenticated. It skips re-authenticating, the radio mode switches and `ensureFeatures`
@@ -552,70 +551,7 @@ public struct Ring {
 
     private func syncAuthenticated(store: Store, id: RingIdentity, started: Date, deadline: Date,
                                    duringMeasurement: Bool) throws -> SyncResult {
-        let hw = try link.request(Req.hardware, "hardware id") { $0.tag == 0x19 }
-        let hardware = hw.first { $0.tag == 0x19 && $0.payload.first == 0 }
-            .flatMap { String(bytes: $0.payload.dropFirst(), encoding: .ascii) }?
-            .trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespaces)) ?? ""
-        try store.saveDevice(serial: id.serial, hardware: hardware, firmware: id.firmware)
-        let batteryLevel = try? battery()
-
-        if !duringMeasurement { _ = try link.request(Req.radioMode(0x02), "radio sync") { $0.tag == 0x17 } }
-        defer { if !duringMeasurement { _ = try? link.request(Req.radioMode(0x00), "radio idle") { $0.tag == 0x17 } } }
-        let now = Date()
-        let unix = UInt64(now.timeIntervalSince1970) // the ring keeps whole seconds
-        let offsetMin = TimeZone.current.secondsFromGMT(for: now) / 60
-        let halfHours = Int8((Double(offsetMin) / 30).rounded(.down))
-        let reply = try link.request(Req.setTime(unix, halfHours: halfHours), "set time") { $0.tag == 0x13 }
-        guard let tp = reply.first(where: { $0.tag == 0x13 }), tp.payload.count >= 4 else { throw OuraError("no reply to set time") }
-        let ticks = le32(tp.payload, 0)
-
-        var cursor = try store.cursor(serial: id.serial)
-        if cursor > ticks {
-            log("Ring clock restarted since the last sync; fetching its whole history.")
-            cursor = 0
-        }
-        _ = try link.request(Req.eventFlags, "event flags") { $0.tag == 0x1d }
-        if !duringMeasurement { try ensureFeatures() }
-        _ = try link.request(Req.batching, "batching") { $0.ext == 0x04 }
-        _ = try link.request(Req.prepareHistory, "prepare history") { $0.tag == 0x29 }
-
-        let syncID = try store.beginSync(serial: id.serial, cursor: cursor, anchorUnix: Int64(unix), anchorTicks: ticks,
-                                         utcOffsetMin: offsetMin)
-        var fetched = 0, added = 0, tailPasses = 0, batches = 0, finished = false
-        defer {
-            try? store.endSync(id: syncID, cursor: cursor, newEvents: added)
-            // A sync that failed part way (the ring dropped the link) has still saved events. Decode
-            // them now, or the screen keeps showing the old numbers until some later sync finishes.
-            if !finished, added > 0 { _ = try? store.decode() }
-        }
-        while batches < 100_000 {
-            if Date() >= deadline { log("Out of time; the rest comes next sync."); break }
-            let packets = try link.request(Req.getEvent(cursor, 255, -1), "fetch", quiet: 6) { $0.tag == 0x11 }
-            let batch = try decodeBatch(packets)
-            let v = validate(batch, start: cursor)
-            batches += 1
-            let progressed = !v.events.isEmpty && v.next > cursor
-            if progressed {
-                added += try store.insert(v.events, serial: id.serial, syncID: syncID, next: v.next)
-                cursor = v.next
-                fetched += v.events.count
-            }
-            if !progressed {
-                if batch.bytesLeft == 0 { break }
-                throw OuraError("ring reports \(batch.bytesLeft) bytes left but sent no events (cursor saved)")
-            }
-            // The ring can keep writing a few fresh events every pass; stop after 3 small tail batches.
-            if batch.bytesLeft == 0 && v.events.count < 32 {
-                tailPasses += 1
-                if tailPasses >= 3 { break }
-            } else {
-                tailPasses = 0
-            }
-        }
-        try store.decode()
-        finished = true
-        let secs = Date().timeIntervalSince(started)
-        log("Synced \(fetched) events (\(added) new) in \(Int(secs)) s.")
-        return SyncResult(fetched: fetched, added: added, battery: batteryLevel, seconds: secs)
+        try HistorySync(link: link, log: log, ensureFeatures: ensureFeatures)
+            .run(store: store, id: id, started: started, deadline: deadline, duringMeasurement: duringMeasurement)
     }
 }

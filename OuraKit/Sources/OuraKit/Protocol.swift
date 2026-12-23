@@ -1,8 +1,6 @@
-// Ring wire protocol: frames, requests, history batches and auth.
+// Ring wire protocol: frames, history batches and auth. The requests are in Commands.swift.
 //
-// Spec: Th0rgal/open_oura @ e57c43ce5fe0 (crates/oura-protocol, crates/oura-link), and for the
-// Ring 4 sync sequence and event layouts, Gadgetbridge PR #6086 @ 88d98a21 (service/devices/oura).
-// Ported from tools/ring-cli/OuraRing.swift, which stays the reference until it moves onto this package.
+// Spec: Th0rgal/open_oura @ e57c43ce5fe0 (crates/oura-protocol, crates/oura-link).
 import CommonCrypto
 import CoreBluetooth
 import CryptoKit
@@ -60,40 +58,6 @@ public struct Packet: Equatable {
     }
 }
 
-public enum Req {
-    public static let firmware: [UInt8] = [0x08, 0x03, 0x00, 0x00, 0x00]
-    public static let battery = Packet.encode(0x0c, [])
-    public static let serial: [UInt8] = [0x18, 0x03, 0x08, 0x00, 0x10]
-    public static let hardware: [UInt8] = [0x18, 0x03, 0x18, 0x00, 0x10]
-    public static let authNonce: [UInt8] = [0x2f, 0x01, 0x2b]
-    public static func authenticate(_ enc: [UInt8]) -> [UInt8] { Packet.encode(0x2f, [0x2d] + enc) }
-    public static func setAuthKey(_ key: [UInt8]) -> [UInt8] { Packet.encode(0x24, key) }
-    public static func featureStatus(_ f: UInt8) -> [UInt8] { [0x2f, 0x02, 0x20, f] }
-    public static func setFeatureMode(_ f: UInt8, _ mode: UInt8) -> [UInt8] { [0x2f, 0x03, 0x22, f, mode] }
-    /// Radio mode: 0x02 while fetching history, 0x00 after (reply tag 0x17).
-    public static func radioMode(_ m: UInt8) -> [UInt8] { Packet.encode(0x16, [m]) }
-    /// Set the clock: `[unix s u64][UTC offset in half hours i8]`; reply 0x13 `[ring ticks u32][status]`
-    /// gives the anchor that dates every history event (ticks are deciseconds since boot).
-    public static func setTime(_ unix: UInt64, halfHours: Int8) -> [UInt8] {
-        Packet.encode(0x12, withUnsafeBytes(of: unix.littleEndian, Array.init) + [UInt8(bitPattern: halfHours)])
-    }
-    public static let eventFlags = Packet.encode(0x1c, [0xbf])       // reply 0x1d
-    public static let batching: [UInt8] = [0x2f, 0x02, 0x03, 0x01]  // reply ext 0x04
-    /// Sent once before fetching history (reply tag 0x29).
-    public static let prepareHistory: [UInt8] = [0x28, 0x01, 0x00]
-    /// History fetch from a cursor in ring ticks (summary tag 0x11).
-    public static func getEvent(_ start: UInt32, _ max: UInt8, _ flags: Int32) -> [UInt8] {
-        Packet.encode(0x10, le(start) + [max] + le(UInt32(bitPattern: flags)))
-    }
-}
-
-public enum Feature {
-    public static let daytimeHR: UInt8 = 0x02, exerciseHR: UInt8 = 0x03, spo2: UInt8 = 0x04, restingHR: UInt8 = 0x08
-    public static let steps: UInt8 = 0x0b // Gadgetbridge's FEATURE_STEPS
-    public static let ppgSampler: UInt8 = 0x0d // open_oura CVA_PPG_SAMPLER: raw PPG clips (event 0x81)
-    public static let automatic: UInt8 = 0x01, requested: UInt8 = 0x02, live: UInt8 = 0x03
-}
-
 func le(_ v: UInt32) -> [UInt8] { withUnsafeBytes(of: v.littleEndian, Array.init) }
 func le32(_ b: [UInt8], _ i: Int) -> UInt32 {
     UInt32(b[i]) | UInt32(b[i + 1]) << 8 | UInt32(b[i + 2]) << 16 | UInt32(b[i + 3]) << 24
@@ -135,10 +99,12 @@ public func decodeBatch(_ packets: [Packet]) throws -> Batch {
     return Batch(events: events, bytesLeft: bytesLeft)
 }
 
-/// Drop replayed events (older than the cursor) and implausible jumps (> 180 days), which
-/// would otherwise poison the persisted cursor.
-public func validate(_ b: Batch, start: UInt32) -> (events: [RingEvent], next: UInt32, rejected: Int, replayed: Int) {
-    let limit = saturatingAdd(start, 180 * 24 * 3600 * 10)
+/// Drop replayed events (older than the cursor) and impossible times, which would otherwise poison
+/// the persisted cursor. Nothing can be later than the ring's own clock, `ringTime` (with a day to
+/// spare for a long sync). Without it: a jump of more than 180 days.
+public func validate(_ b: Batch, start: UInt32, ringTime: UInt32? = nil)
+    -> (events: [RingEvent], next: UInt32, rejected: Int, replayed: Int) {
+    let limit = ringTime.map { saturatingAdd($0, 24 * 3600 * 10) } ?? saturatingAdd(start, 180 * 24 * 3600 * 10)
     var maxTs = start, rejected = 0, replayed = 0
     let ok = b.events.filter { e in
         if e.timestamp < start { replayed += 1; return false }

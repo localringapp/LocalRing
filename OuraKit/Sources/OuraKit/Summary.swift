@@ -117,7 +117,7 @@ public struct SummaryBuilder {
         let nightEnd = calendar.date(byAdding: .hour, value: 12, to: start)!
         var s = DaySummary.empty(start)
 
-        // Steps and active calories, minute by minute: the ring's (steps from Gadgetbridge's byte 0
+        // Steps and active calories, minute by minute: the ring's (steps from the first byte
         // of each activity record; calories from MET minutes, (MET - 1) x 3.5 x kg / 200 per minute),
         // minus riding and driving minutes, the Watch's own numbers wherever it was worn, and the
         // iPhone's steps where neither was.

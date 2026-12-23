@@ -1,4 +1,7 @@
-// Event decoding: raw history event -> dated samples.
+// Turns the raw body of a history event into dated samples.
+// Byte layouts come from open_oura (`events.rs`); where something was measured on our own Ring 4, the comment
+// says "our ring". Every decoder checks the length before it reads, so no input can crash it.
+
 import Foundation
 
 /// A decoded reading. `t` is Unix ms; for windowed events it is the end of the window
@@ -10,119 +13,210 @@ public struct Sample: Equatable {
     public init(kind: String, t: Int64, value: Double) { self.kind = kind; self.t = t; self.value = value }
 }
 
+/// Bump when a decoder changes or a new one is added, so stores re-decode their saved events.
+public let decoderVersion = 3
+
 /// Sample kinds written by `decodeEvent`.
 public enum Kind {
-    public static let met = "met", steps = "steps", hrvHR = "hrv_hr", hrvRMSSD = "hrv_rmssd"
-    public static let ibiGB = "ibi_gb", ibiOO = "ibi_oo", ibiGreen = "ibi_green"
-    public static let skinTemp = "temp_skin", worn = "worn", battery = "battery", spo2 = "spo2"
+    public static let met = "met"
+    public static let steps = "steps"
+    public static let hrvHR = "hrv_hr"
+    public static let hrvRMSSD = "hrv_rmssd"
+    public static let ibi = "ibi"
+    public static let ibiGreen = "ibi_green"
+    public static let skinTemp = "temp_skin"
+    public static let worn = "worn"
+    public static let battery = "battery"
+    public static let spo2 = "spo2"
     /// Breaths per minute, one per ~30 s sleep window.
     public static let breath = "breath"
-    /// From the same ~30 s sleep windows: quarter-seconds of hand movement (0-119) and the
-    /// window's average heart rate (bpm). Added 2026-11-12; `Store.backfillSleepWindows` fills
-    /// them in for events decoded before that.
-    public static let sleepMotion = "sleep_motion", sleepHR = "sleep_hr"
+    /// From the same windows: hand movement (0-119) and the window's average heart rate (bpm).
+    /// `Store.backfillSleepWindows` fills them in for events decoded before they were added.
+    public static let sleepMotion = "sleep_motion"
+    public static let sleepHR = "sleep_hr"
     /// A bedtime period: `t` = when it starts, `value` = when it ends (both Unix ms).
     public static let bedtime = "bedtime"
 }
 
-/// Bump when a decoder changes or a new one is added, so stores re-decode their saved events.
-public let decoderVersion = 2
-
-/// Unix ms of a ring timestamp, from the anchor of the sync that fetched it (ticks are deciseconds).
-public func eventTime(ringTicks: Int64, anchorUnix: Int64, anchorTicks: Int64) -> Int64 {
-    anchorUnix * 1000 + (ringTicks - anchorTicks) * 100
-}
-
 func u16(_ b: [UInt8], _ i: Int) -> Int { Int(b[i]) | Int(b[i + 1]) << 8 }
 
-/// Place beat intervals back in time from `end` (the end of the last beat), keeping plausible ones.
-func beats(_ kind: String, _ ibis: [Int], end: Int64) -> [Sample] {
-    var out: [Sample] = [], t = end
-    for ibi in ibis.reversed() {
-        if (300...2000).contains(ibi) { out.append(Sample(kind: kind, t: t, value: Double(ibi))) }
-        t -= Int64(ibi)
+/// The time of a ring timestamp in Unix ms, given one moment known on both clocks: `anchorUnix` in Unix
+/// seconds and `anchorTicks` in ring ticks (tenths of a second since the ring started).
+public func eventTime(ringTicks: Int64, anchorUnix: Int64, anchorTicks: Int64) -> Int64 {
+    anchorUnix * 1000 + ticksToMs(ringTicks - anchorTicks)
+}
+
+private func ticksToMs(_ ticks: Int64) -> Int64 { ticks * 100 }
+
+/// - Parameters:
+///   - t: the event's time in Unix ms.
+///   - ticks: the event's own ring timestamp; only the bedtime event needs it.
+/// - Returns: the samples, oldest first; none for an unknown tag or a body that makes no sense.
+public func decodeEvent(tag: UInt8, body: [UInt8], t: Int64, ticks: Int64? = nil) -> [Sample] {
+    switch tag {
+    case 0x43: return batteryLine(body, t)
+    case 0x46: return skinTemperature(body, t)
+    case 0x50: return activity(body, t)
+    case 0x53: return wear(body, t)
+    case 0x5d: return hrv(body, t)
+    case 0x60: return beatsWithAmplitude(body, t)
+    case 0x6a: return sleepWindow(body, t)
+    case 0x6f: return oxygen(body, t)
+    case 0x76: return bedtime(body, t, ticks)
+    case 0x80: return greenBeats(body, t)
+    default: return []
+    }
+}
+
+// MARK: - Activity
+
+/// 0x50: a first byte, then one MET byte per minute.
+/// Our ring: the first byte (open_oura's "state") counts the steps over the whole record. Which minute they
+/// fell in is unknown, so each minute gets an equal share.
+private func activity(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    guard body.count >= 2 else { return [] }
+    let minutes = body.dropFirst()
+    let share = Double(body[0]) / Double(minutes.count)
+    let start = t - Int64(minutes.count) * 60_000
+    return minutes.enumerated().flatMap { i, byte in
+        let minute = start + Int64(i) * 60_000
+        return [Sample(kind: Kind.met, t: minute, value: met(byte)),
+                Sample(kind: Kind.steps, t: minute, value: share)]
+    }
+}
+
+/// open_oura's scale: steps of 0.1 below 128, then steps of 0.2 from 12.8 up. Worked out in whole tenths so
+/// the results are clean decimals.
+private func met(_ byte: UInt8) -> Double {
+    let b = Int(byte)
+    return Double(b < 128 ? b : 128 + (b - 128) * 2) / 10
+}
+
+// MARK: - Heart
+
+/// 0x5d: pairs of heart rate and RMSSD, one pair per five minutes. Zero means no reading.
+private func hrv(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    guard body.count.isMultiple(of: 2) else { return [] }
+    let windows = body.count / 2
+    var out: [Sample] = []
+    for i in 0..<windows {
+        let end = t - Int64(windows - 1 - i) * 300_000
+        let rate = body[2 * i], rmssd = body[2 * i + 1]
+        if rate > 0 { out.append(Sample(kind: Kind.hrvHR, t: end, value: Double(rate))) }
+        if rmssd > 0 { out.append(Sample(kind: Kind.hrvRMSSD, t: end, value: Double(rmssd))) }
+    }
+    return out
+}
+
+private struct Beat {
+    let ms: Int
+    var trusted = true
+}
+
+/// Dates beats by walking back from `t`, where the last one ends. Every interval takes up its time, also one
+/// that is not reported because it is untrusted or outside 300 to 2000 ms. An empty slot (0) takes none.
+private func dated(_ beats: [Beat], kind: String, endingAt t: Int64) -> [Sample] {
+    var end = t
+    var out: [Sample] = []
+    for beat in beats.reversed() {
+        if beat.trusted, (300...2000).contains(beat.ms) {
+            out.append(Sample(kind: kind, t: end, value: Double(beat.ms)))
+        }
+        end -= Int64(beat.ms)
     }
     return out.reversed()
 }
 
-/// Decode one event into samples. `t` is the event's Unix ms and `ticks` its ring timestamp
-/// (needed by events that carry other ring times). Layouts per tag, with sources:
-/// GB = Gadgetbridge PR #6086 (Ring 4), OO = open_oura events.rs. Where they disagree both
-/// readings are kept under different kinds until real data settles it.
-public func decodeEvent(tag: UInt8, body b: [UInt8], t: Int64, ticks: Int64? = nil) -> [Sample] {
-    switch tag {
-    case 0x50 where b.count >= 2:
-        // activity_information (GB): [steps u8][one MET byte per minute], last minute ends at t.
-        // OO reads byte 0 as a "state"; GB's step reading is the one tested on Ring 4.
-        let bins = b.count - 1, steps = Int(b[0])
-        return (0..<bins).flatMap { i -> [Sample] in
-            let start = t - Int64(bins - i) * 60_000
-            let m = Int(b[1 + i]), met = m < 128 ? Double(m) / 10 : 12.8 + Double(m - 128) * 0.2
-            let share = steps / bins + (i < steps % bins ? 1 : 0)
-            return [Sample(kind: Kind.met, t: start, value: met), Sample(kind: Kind.steps, t: start, value: Double(share))]
-        }
-    case 0x5d where b.count >= 2:
-        // hrv_event (GB, OO agree): [hr bpm u8][RMSSD ms u8] per 5-min window, last ends at t; 0 = none.
-        let w = b.count / 2
-        return (0..<w).flatMap { i -> [Sample] in
-            let ti = t - Int64(w - 1 - i) * 300_000, hr = b[2 * i], rmssd = b[2 * i + 1]
-            return (hr > 0 ? [Sample(kind: Kind.hrvHR, t: ti, value: Double(hr))] : [])
-                + (rmssd > 0 ? [Sample(kind: Kind.hrvRMSSD, t: ti, value: Double(rmssd))] : [])
-        }
-    case 0x60 where b.count == 14:
-        // ibi_and_amplitude_event. GB: 7 beats in 8 ms units (bytes 0-6). OO: 6 beats with
-        // extra low bits from bytes 6-13. Kept as "ibi_gb" and "ibi_oo".
-        let gb = b[0..<7].filter { $0 != 0 }.map { Int($0) * 8 }
-        // OO's extra bits for beat k: two from byte 12 or 13, one from byte 6 + k.
-        let hi: [UInt8] = [(b[12] >> 5) & 6, (b[12] >> 3) & 6, (b[12] >> 1) & 6, (b[12] & 3) << 1,
-                           (b[13] >> 5) & 6, (b[13] >> 3) & 6]
-        let oo = (0..<6).map { k -> Int in Int(b[6 + k] & 1) | Int(b[k]) << 3 | Int(hi[k]) }.filter { $0 > 7 }
-        return beats(Kind.ibiGB, gb, end: t) + beats(Kind.ibiOO, oo, end: t)
-    case 0x80 where b.count >= 2:
-        // green_ibi_quality_event (OO): 2-byte samples, ibi = (b1 & 7) | b0 << 3, quality = (b1 >> 3) & 3.
-        var good: [Int] = []
-        for i in stride(from: 0, to: b.count - 1, by: 2) where (b[i + 1] >> 3) & 3 == 1 {
-            good.append(Int(b[i + 1] & 7) | Int(b[i]) << 3)
-        }
-        return beats(Kind.ibiGreen, good, end: t)
-    case 0x46 where b.count >= 4:
-        // temp_event (GB): u16 hundredths of a degree C; the first two are skin side.
-        let v = Double(u16(b, 0) + u16(b, 2)) / 200
-        return (20...45).contains(v) ? [Sample(kind: Kind.skinTemp, t: t, value: v)] : []
-    case 0x53 where !b.isEmpty:
-        // wear_event (GB): state 0x01 = off, 0x03 = on.
-        guard b[0] == 1 || b[0] == 3 else { return [] }
-        return [Sample(kind: Kind.worn, t: t, value: b[0] == 3 ? 1 : 0)]
-    case 0x43:
-        // debug_event text; "batt: NN" lines carry the battery percent (GB).
-        // A line end or padding after the number is fine; anything else, or a value that is not
-        // a percent (0 to 100), is not a battery line.
-        guard let s = String(bytes: b, encoding: .ascii), s.hasPrefix("batt: "),
-              let p = Int(s.dropFirst(6).trimmingCharacters(in: CharacterSet(charactersIn: "\0").union(.whitespacesAndNewlines))),
-              (0...100).contains(p) else { return [] }
-        return [Sample(kind: Kind.battery, t: t, value: Double(p))]
-    case 0x6f where b.count >= 2:
-        // spo2_event (OO): header byte then one % per sample (1 Hz assumed, ending at t); trailing 0xff = continued.
-        let vals = Array(b[1...].prefix(b.last == 0xff ? b.count - 2 : b.count - 1))
-        return vals.enumerated().compactMap { i, v in
-            (50...100).contains(v) ? Sample(kind: Kind.spo2, t: t - Int64(vals.count - 1 - i) * 1000, value: Double(v)) : nil
-        }
-    case 0x6a where b.count >= 10:
-        // sleep_period_information_2 (OO): one ~30 s sleep window; byte 4 = breaths/min x 8.
-        // OO's native range checks (motion < 120, state 0-2) reject corrupt frames.
-        guard b[6] < 120, b[7] < 3 else { return [] }
-        // Byte 0 = average heart rate x 2, byte 6 = movement count.
-        let br = Double(b[4]) / 8, hr = Double(b[0]) / 2
-        return ((4...40).contains(br) ? [Sample(kind: Kind.breath, t: t, value: br)] : [])
-            + [Sample(kind: Kind.sleepMotion, t: t, value: Double(b[6]))]
-            + ((30...220).contains(hr) ? [Sample(kind: Kind.sleepHR, t: t, value: hr)] : [])
-    case 0x76 where b.count >= 8:
-        // bedtime_period (OO): start and end as u32 ring ticks (deciseconds).
-        guard let ticks else { return [] }
-        let start = Int64(u16(b, 0) | u16(b, 2) << 16), end = Int64(u16(b, 4) | u16(b, 6) << 16)
-        guard end > start, end - start < 24 * 36_000 else { return [] }
-        return [Sample(kind: Kind.bedtime, t: t + (start - ticks) * 100, value: Double(t + (end - ticks) * 100))]
-    default:
-        return []
+/// 0x60: always 14 bytes holding six 11-bit intervals. For beat `i`, byte `i` has bits 3 to 10, byte `6 + i`
+/// has bit 0 (its other bits are the pulse amplitude), and bits 1 and 2 are packed four beats to a byte from
+/// byte 12, highest bits first. Our ring confirms byte 6 is not a seventh beat.
+private func beatsWithAmplitude(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    guard body.count == 14 else { return [] }
+    let beats = (0..<6).map { i -> Beat in
+        let middle = Int(body[12 + i / 4]) >> (6 - 2 * (i % 4)) & 0b11
+        return Beat(ms: Int(body[i]) << 3 | middle << 1 | Int(body[6 + i]) & 1)
     }
+    return dated(beats, kind: Kind.ibi, endingAt: t)
+}
+
+/// 0x80: two bytes a beat from the green light. The first has bits 3 to 10 of the interval, the second bits
+/// 0 to 2 and, in its bits 3 and 4, the quality. Only quality 1 is good. A leftover odd byte is ignored.
+private func greenBeats(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    let beats = (0..<body.count / 2).map { i -> Beat in
+        let high = Int(body[2 * i]), low = Int(body[2 * i + 1])
+        return Beat(ms: high << 3 | low & 0b111, trusted: low >> 3 & 0b11 == 1)
+    }
+    return dated(beats, kind: Kind.ibiGreen, endingAt: t)
+}
+
+// MARK: - Temperature, wear, battery, oxygen
+
+/// 0x46: signed 16-bit hundredths of a degree, one per channel. As in open_oura, a value no sensor can give
+/// (outside -40 to 85 °C) voids the whole record.
+/// Our ring: channels one and two follow the skin and the third the outside of the ring. A mean under 20 °C is
+/// a ring lying about.
+private func skinTemperature(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    guard body.count >= 4, body.count.isMultiple(of: 2) else { return [] }
+    let channels = stride(from: 0, to: body.count, by: 2).map { Int(Int16(truncatingIfNeeded: u16(body, $0))) }
+    guard channels.allSatisfy({ (-4000...8500).contains($0) }) else { return [] }
+    let mean = Double(channels[0] + channels[1]) / 200
+    return (20...45).contains(mean) ? [Sample(kind: Kind.skinTemp, t: t, value: mean)] : []
+}
+
+/// 0x53: a state byte, then text. Our ring: 1 = taken off, 3 = put on; 8 is rare and its meaning unknown.
+private func wear(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    switch body.first {
+    case 1: return [Sample(kind: Kind.worn, t: t, value: 0)]
+    case 3: return [Sample(kind: Kind.worn, t: t, value: 1)]
+    default: return []
+    }
+}
+
+/// 0x43: a line of debug text. Our ring reports its charge as `batt: 87` among many other lines, so anything
+/// that is not exactly that is left alone.
+private func batteryLine(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    let padding: Set<UInt8> = [0x00, 0x0a, 0x0d]
+    let line = body.prefix((body.lastIndex { !padding.contains($0) } ?? -1) + 1)
+    let label = Array("batt: ".utf8)
+    let digits = line.dropFirst(label.count)
+    guard line.starts(with: label), (1...3).contains(digits.count),
+          digits.allSatisfy({ (0x30...0x39).contains($0) }) else { return [] }
+    let percent = digits.reduce(0) { $0 * 10 + Int($1 - 0x30) }
+    return percent <= 100 ? [Sample(kind: Kind.battery, t: t, value: Double(percent))] : []
+}
+
+/// 0x6f: a header byte, then one percentage per second. A 0xff at the end says the series goes on; it is not a
+/// second of its own.
+private func oxygen(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    var seconds = body.dropFirst()
+    if seconds.last == 0xff { seconds.removeLast() }
+    return zip(seconds, (0..<seconds.count).reversed()).compactMap { percent, secondsBefore in
+        (50...100).contains(percent)
+            ? Sample(kind: Kind.spo2, t: t - Int64(secondsBefore) * 1000, value: Double(percent)) : nil
+    }
+}
+
+// MARK: - Sleep
+
+/// 0x6a: heart rate in halves (byte 0), breaths a minute in eighths (byte 4), motion count (byte 6) and sleep
+/// state (byte 7) for one window. The ring's own parser refuses a motion count from 120 up or a state outside
+/// 0 to 2, and so do we.
+private func sleepWindow(_ body: [UInt8], _ t: Int64) -> [Sample] {
+    guard body.count >= 10, body[6] < 120, body[7] < 3 else { return [] }
+    let rate = Double(body[0]) / 2, breath = Double(body[4]) / 8
+    var out: [Sample] = []
+    if (4...40).contains(breath) { out.append(Sample(kind: Kind.breath, t: t, value: breath)) }
+    out.append(Sample(kind: Kind.sleepMotion, t: t, value: Double(body[6])))
+    if (30...220).contains(rate) { out.append(Sample(kind: Kind.sleepHR, t: t, value: rate)) }
+    return out
+}
+
+/// 0x76: start and end of the night as two ring timestamps, dated by their distance from the event's own.
+/// The sample sits at the start and its value is the end, in Unix ms.
+private func bedtime(_ body: [UInt8], _ t: Int64, _ ticks: Int64?) -> [Sample] {
+    guard let ticks, body.count >= 8 else { return [] }
+    let start = Int64(le32(body, 0)), end = Int64(le32(body, 4))
+    let day: Int64 = 24 * 3600 * 10
+    guard end > start, end - start < day else { return [] }
+    return [Sample(kind: Kind.bedtime, t: t + ticksToMs(start - ticks), value: Double(t + ticksToMs(end - ticks)))]
 }

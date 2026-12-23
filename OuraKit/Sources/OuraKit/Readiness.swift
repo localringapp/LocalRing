@@ -320,7 +320,7 @@ public final class ReadinessBuilder {
             span = rest
             let s = Date(timeIntervalSince1970: TimeInterval(rest.0) / 1000)
             let e = Date(timeIntervalSince1970: TimeInterval(rest.1) / 1000)
-            let beats = (try store.samples(Kind.ibiGreen, from: s, to: e) + store.samples(Kind.ibiGB, from: s, to: e))
+            let beats = (try store.samples(Kind.ibiGreen, from: s, to: e) + store.samples(Kind.ibi, from: s, to: e))
                 .sorted { $0.t < $1.t }
             windows = Self.fiveMinuteWindows(beats)
         }

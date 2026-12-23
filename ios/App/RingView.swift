@@ -585,7 +585,7 @@ struct AboutView: View {
             }
             .panelRows()
             Section {
-                Text("Local Ring is open source under GNU AGPL-3.0-or-later. Protocol references include open_oura (MIT) by Thomas Marchand and Gadgetbridge (AGPL-3.0-or-later) by the Gadgetbridge contributors.")
+                Text("Local Ring is open source under GNU AGPL-3.0-or-later. The ring’s protocol comes from open_oura (MIT) by Thomas Marchand.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
                 if let url = Bundle.main.url(forResource: "OpenOuraLicense", withExtension: "txt"),
                    let terms = try? String(contentsOf: url, encoding: .utf8) {

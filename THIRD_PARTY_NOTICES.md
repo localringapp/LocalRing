@@ -40,10 +40,10 @@ SOFTWARE.
 ## Gadgetbridge
 
 - Project: https://codeberg.org/Freeyourgadget/Gadgetbridge
-- Reference: Oura Ring 4 support (PR #6086)
+- Used in Local Ring 1.0 and earlier: Oura Ring 4 support (PR #6086)
 - License: GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
 
-Local Ring is distributed under AGPL-3.0-or-later in alignment with Gadgetbridge's license terms.
+Later versions replace that code with an independent implementation based on open_oura and measurements from the author's own ring. Local Ring stays under AGPL-3.0-or-later by choice.
 
 ---
 

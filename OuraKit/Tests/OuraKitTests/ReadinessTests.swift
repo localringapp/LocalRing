@@ -149,7 +149,7 @@ final class ReadinessTests: XCTestCase {
         while t < 299_000 {
             let ibi: Int64 = i % 2 == 0 ? 980 : 1020
             t += ibi; i += 1
-            if t < 300_000 { beats.append(Sample(kind: Kind.ibiGB, t: t, value: Double(ibi))) }
+            if t < 300_000 { beats.append(Sample(kind: Kind.ibi, t: t, value: Double(ibi))) }
         }
         let w = ReadinessBuilder.fiveMinuteWindows(beats)
         XCTAssertEqual(w.count, 1)

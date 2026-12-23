@@ -18,3 +18,5 @@ Never include personal health data, SQLite databases (`*.db`), ring authenticati
 ## Licensing
 
 By submitting a contribution to Local Ring, you agree that your contribution is licensed under the project's license (**GNU AGPL-3.0-or-later**).
+
+You also allow the maintainer to distribute builds that include it through Apple's TestFlight and App Store, whose terms add restrictions that the AGPL alone doesn't permit.

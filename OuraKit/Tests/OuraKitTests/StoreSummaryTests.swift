@@ -16,7 +16,7 @@ final class SyntheticVectorTests: XCTestCase {
         let mixed = SyntheticEvents.intervals([805], status: 3) + SyntheticEvents.intervals([1100])
         XCTAssertEqual(d(0x80, mixed).map(\.value), [1100])
         let act = d(0x50, SyntheticEvents.activity)
-        XCTAssertEqual(act.filter { $0.kind == Kind.steps }.map(\.value), [6, 6, 5, 5])
+        XCTAssertEqual(act.filter { $0.kind == Kind.steps }.map(\.value), [5.5, 5.5, 5.5, 5.5])
         XCTAssertEqual(act.filter { $0.kind == Kind.met }.map(\.value), [1, 2, 3, 4])
         XCTAssertEqual(d(0x50, [0, 129]).first?.value ?? 0, 13, accuracy: 0.001)
         XCTAssertEqual(d(0x6a, SyntheticEvents.night), [Sample(kind: Kind.breath, t: 0, value: 14),

@@ -119,6 +119,7 @@ Local Ring is licensed under the **GNU Affero General Public License v3.0 or lat
 
 Protocol documentation and references build on open-source community research:
 - **[open_oura](https://github.com/Th0rgal/open_oura)** by Thomas Marchand — MIT License (full notice in [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) and bundled in the app's About screen).
-- **[Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)** (Oura Ring 4 support, PR #6086) by the Gadgetbridge contributors — AGPL-3.0-or-later.
+
+Versions up to 1.0 also drew on [Gadgetbridge](https://codeberg.org/Freeyourgadget/Gadgetbridge)'s Oura Ring 4 support (PR #6086, AGPL-3.0-or-later). That code has since been replaced. Thank you to its contributors.
 
 See [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) for complete license texts and attributions.
