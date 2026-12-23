@@ -40,6 +40,14 @@ An independent iPhone app and Lock Screen widget for **Oura Ring 4** that keeps 
 
 ---
 
+## Try it on TestFlight
+
+**[Join the beta](https://testflight.apple.com/join/yFVuZ8ek)** on an iPhone with iOS 18 or later. It has room for 100 testers.
+
+You can look around without a ring. To pair one, use a spare or one you have already factory reset, and read the next section first. TestFlight builds share crash reports, basic usage and your feedback with the developer ([details](SECURITY.md)).
+
+---
+
 ## Important before pairing a ring
 
 - Local Ring installs its own 16-byte authentication key onto a **spare, unassigned, or freshly factory-reset Oura Ring 4** (blinking blue on its charger).
