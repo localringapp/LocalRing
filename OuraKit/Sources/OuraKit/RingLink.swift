@@ -61,10 +61,16 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     private var recentLeaves: [Date] = []
     /// Called (on a private queue) the first time iOS refuses a delayed request.
     public var onDelayRefused: ((String) -> Void)?
+    /// Events for the connection record. Called on any queue.
+    private let note: (ConnectionNote.Event, Int?) -> Void
+    /// This connection attempt already noted a ring that isn't the selected one.
+    private var notedOther = false
 
     /// `restoreID` turns on iOS state restoration (the system relaunches the app for BLE events).
-    public init(restoreID: String? = nil, selectedID: UUID? = nil, log: @escaping (String) -> Void) {
+    public init(restoreID: String? = nil, selectedID: UUID? = nil, log: @escaping (String) -> Void,
+                note: @escaping (ConnectionNote.Event, Int?) -> Void = { _, _ in }) {
         selection = RingSelection(id: selectedID)
+        self.note = note
         super.init(log: log)
         var opts: [String: Any] = [:]
         #if os(iOS)
@@ -112,10 +118,13 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
             writeChar = nil; notifyChar = nil; candidates = [:]; expectingDisconnect = false
         }
         // The armed request is used up: the next one is left after this run (see `arm`).
+        // One that is already listening is kept and taken over, not started afresh.
+        var listening = false
         let ready: Bool = q.sync {
             guard central != nil else { return false }
+            listening = left.map { !$0.delayed } ?? false
             selection = requested
-            connecting = true; ownConnectIssued = false; armed = nil; left = nil
+            connecting = true; ownConnectIssued = false; armed = nil; left = nil; notedOther = false
             return true
         }
         guard ready else { throw OuraError("connection cancelled") }
@@ -151,19 +160,39 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
             }
         }
         guard let p = target, requested.accepts(p.identifier) else { throw OuraError("no ring found") }
-        settle(p, closing: closing == p.identifier)
+        settle(p, closing: closing == p.identifier, listening: listening)
+        let asked = Date()
         log("Connecting to the selected ring…")
         // A restored or system-held peripheral may already be connected, and then didConnect may
         // never fire again; mark it connected instead of waiting for a callback.
         let issued: Bool = q.sync {
             guard let central else { return false }
             peripheral = p; p.delegate = self; ownConnectIssued = true
-            if p.state == .connected { signal { connected = true } } else { central.connect(p, options: nil) }
+            if p.state == .connected { signal { connected = true } }
+            else if !(listening && p.state == .connecting) { central.connect(p, options: nil) }
             return true
         }
         guard issued else { throw OuraError("connection cancelled") }
         // A pending connect to a known ring waits until it is in range; cap it so a sync can fail cleanly.
-        do { try wait(30, "the connection") { connected } } catch { q.sync { central?.cancelPeripheralConnection(p) }; throw error }
+        // `scanSeconds` is long only when someone is looking at the app (a background wake has no time to spare).
+        do { try waitForConnection(listening: scanSeconds >= 60) } catch {
+            let late = Self.timedOut(error)
+            q.sync {
+                // Out of time, but not out of luck: on our ring 39 of 67 waits at night took longer than
+                // this, some of them many minutes. Leave the request with iOS; whoever asks next takes it
+                // over, and if the ring answers first, `onRingConnected` says so.
+                if late, central != nil, p.state == .connecting || p.state == .connected {
+                    connecting = false
+                    armed = (p.identifier, 0)
+                    left = (Date(), false)
+                    note(.requestLeft, 0)
+                } else {
+                    central?.cancelPeripheralConnection(p)
+                }
+            }
+            throw error
+        }
+        note(.connected, Int(Date().timeIntervalSince(asked).rounded()))
         let discovered: Bool = q.sync {
             guard central != nil else { return false }
             p.discoverServices([UUIDs.service])
@@ -175,6 +204,8 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         for attempt in 1...3 {
             let subscribed: Bool = q.sync {
                 guard central != nil, let notifyChar else { return false }
+                // On a link kept open since the last sync they are on already, and iOS may not say so again.
+                if notifyChar.isNotifying { signal { notifying = true } }
                 p.setNotifyValue(true, for: notifyChar)
                 return true
             }
@@ -188,11 +219,33 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         log("Connected.")
     }
 
-    /// Before connecting: withdraw a request still pending on the ring (an armed one) and let a
+    /// Wait for the connection just asked for. `listening`: when it takes longer than usual, also scan. That
+    /// tells a ring that is silent from one that is there and won't connect, and makes iOS listen harder.
+    private func waitForConnection(listening: Bool) throws {
+        let limit = 30.0, alone = 5.0
+        do {
+            try wait(listening ? alone : limit, "the connection") { connected }
+        } catch where Self.timedOut(error) {
+            guard listening else { note(.noConnection, nil); throw error }
+            q.sync { central?.scanForPeripherals(withServices: [UUIDs.service], options: nil) }
+            defer { q.sync { central?.stopScan() } }
+            do { try wait(limit - alone, "the connection") { connected } } catch where Self.timedOut(error) {
+                cond.lock(); let heard = !candidates.isEmpty; cond.unlock()
+                note(heard ? .heardButNoConnection : .notHeard, nil)
+                throw error
+            }
+        }
+    }
+
+    private static func timedOut(_ error: Error) -> Bool { (error as? OuraError)?.description.hasPrefix("timed out") == true }
+
+    /// Before connecting: withdraw a request still pending on the ring (an armed one, unless it is
+    /// already `listening`) and let a
     /// link this app is closing finish going down, then wait (3 s at most) until iOS reports it
     /// disconnected. A link someone else holds (restored at launch, or the system's) is used as is.
-    private func settle(_ p: CBPeripheral, closing: Bool) {
+    private func settle(_ p: CBPeripheral, closing: Bool, listening: Bool) {
         let before: CBPeripheralState = q.sync { p.state }
+        if listening && before == .connecting { return }
         if before == .disconnected || (before == .connected && !closing) { return }
         q.sync { if p.state == .connecting { central?.cancelPeripheralConnection(p) } }
         let end = Date().addingTimeInterval(3)
@@ -223,10 +276,14 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     public override func disconnect() {
         q.sync {
             expectingDisconnect = true
-            if let p = peripheral { central?.cancelPeripheralConnection(p) }
+            if let p = peripheral {
+                if p.state == .connected { note(.closedByApp, nil) }
+                central?.cancelPeripheralConnection(p)
+            }
         }
     }
 
+    /// Without a delay (0) iOS connects as soon as it can, and the link then stays up.
     public override func arm(knownID: UUID, after delay: Double) {
         // If the last disconnect hasn't finished yet, didDisconnect leaves the request when it does.
         q.sync {
@@ -254,24 +311,28 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         recentLeaves = recentLeaves.filter { now.timeIntervalSince($0) < 60 } + [now]
         if recentLeaves.count > 10 {
             self.armed = nil; left = nil
+            note(.tooManyRequests, nil)
             log("Reconnect requests came too fast (\(recentLeaves.count) in a minute); stopped until the next sync.")
             return
         }
         peripheral = p; p.delegate = self
-        if refused {
+        if refused || armed.delay <= 0 {
             left = (Date(), false)
+            note(.requestLeft, 0)
             central.connect(p, options: nil)
             log("Left a reconnect request (no delay; iOS completes it when the ring is in range).")
         } else {
             left = (Date(), true)
+            note(.requestLeft, Int((armed.delay / 60).rounded()))
             // A whole number of seconds: the refusal was seen with a floating-point value.
             central.connect(p, options: [CBConnectPeripheralOptionStartDelayKey: NSNumber(value: Int(armed.delay))])
             log("Left a reconnect request for \(Int(armed.delay / 60)) min from now.")
         }
     }
 
-    public override func disarm() {
+    public override func disarm(keepingWait: Bool = false) {
         q.sync {
+            if keepingWait, let left, !left.delayed { return }
             armed = nil; left = nil
             guard let central, let p = peripheral, p.state == .connecting, !connecting else { return }
             central.cancelPeripheralConnection(p)
@@ -311,6 +372,7 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     // Delegate callbacks (on q)
     public func centralManagerDidUpdateState(_ c: CBCentralManager) {
         signal { state = c.state }
+        note(c.state == .poweredOn ? .bluetoothOn : .bluetoothOff, nil)
         log("Bluetooth is \(["unknown", "resetting", "unsupported", "unauthorized", "off", "on"][min(Int(c.state.rawValue), 5)]).")
         guard c.state == .poweredOn else { return }
         // Relaunched for a ring that is already connected: didConnect may not come again.
@@ -329,7 +391,12 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     }
     #endif
     public func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData ad: [String: Any], rssi: NSNumber) {
-        guard c.isScanning, selection.accepts(p.identifier) else { return }
+        guard c.isScanning else { return }
+        guard selection.accepts(p.identifier) else {
+            if !notedOther { notedOther = true; note(.otherRingHeard, nil) }
+            return
+        }
+        if candidates[p.identifier] == nil { note(.ringHeard, rssi.intValue) }
         signal { candidates[p.identifier] = (p, rssi.intValue) }
     }
     public func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
@@ -338,6 +405,7 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         signal { connected = true }
         if !connecting {
             left = nil
+            note(.connectedOnItsOwn, nil)
             log("The ring connected on its own (reconnect request or restored link).")
             // Hand it to the next connect() through the restored list, as with a relaunch.
             signal { if !restored.contains(where: { $0 === p }) { restored.insert(p, at: 0) } }
@@ -350,6 +418,7 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         let why = ns.map { "\($0.localizedDescription) [\($0.domain) \($0.code)]" } ?? "unknown"
         // Ours only if this run asked for a connection and nothing newer is pending on the ring.
         if connecting && ownConnectIssued && p.state == .disconnected {
+            note(.connectFailed, ConnectionNote.code(error))
             signal { lastError = OuraError("connect failed: \(why)") }
             return
         }
@@ -361,12 +430,18 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         // refused it outright. A delayed request refused within seconds means iOS won't take the
         // delay; fall back to one without, once. Anything else waits for the next `arm`.
         left = nil
+        note(.requestFailed, ConnectionNote.code(error))
         let quick = Date().timeIntervalSince(was.at) < 5
         if was.delayed && quick && !refused {
             refused = true
+            note(.delayRefused, nil)
             log("iOS refused the delayed reconnect request (\(why)). Leaving requests without a delay from now on.")
             onDelayRefused?(why)
             leaveRequest(afterFailure: true)
+        } else if Date().timeIntervalSince(was.at) > 30 {
+            // It had been waiting properly and then broke (an encryption timeout, say): wait again.
+            log("The reconnect request failed (\(why)); leaving another.")
+            leaveRequest()
         } else {
             log("The reconnect request failed (\(why)); the next one is left after the next sync.")
         }
@@ -383,6 +458,7 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         var wasUp = false
         signal { wasUp = connected; if connected { linkLost = true }; connected = false; restored.removeAll { $0 === p } }
         if unexpected && wasUp {
+            note(.dropped, ConnectionNote.code(error))
             log("The ring disconnected\(error.map { ": \($0.localizedDescription)" } ?? "").")
             onUnexpectedDisconnect?()
         }

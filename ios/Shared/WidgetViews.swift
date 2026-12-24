@@ -296,6 +296,9 @@ struct ActivityCircularView: View {
     }
 }
 
+/// Two numbers the same size, active calories and steps, with the day's dial in the corner. (Until
+/// build 28 it also listed total calories, distance and active time, which was too crowded
+/// to read at this size; the Lock Screen rectangle and the app still have them.)
 struct ActivitySmallView: View {
     let entry: Entry
     @Environment(\.widgetRenderingMode) private var mode
@@ -304,33 +307,28 @@ struct ActivitySmallView: View {
         let s = entry.summary, kcal = calories(s)
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(kcal.value).font(.system(size: 34, weight: .regular, design: .serif)).monospacedDigit()
-                        .minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(Theme.ink)
-                    Text("active kcal").font(.caption2).foregroundStyle(Theme.inkSecondary)
-                }
+                figure(kcal.value, kcal.label)
                 Spacer(minLength: 4)
                 DayDial(data: entry.dial(sleep: false), detail: .glyph, ink: mode == .fullColor ? .theme : .mono) {
                     if entry.stale { staleClock().font(.caption2).foregroundStyle(Theme.inkSecondary) }
                 }
-                .frame(width: 46, height: 46)
+                .frame(width: 40, height: 40)
                 .widgetAccentable()
             }
             Spacer(minLength: 0)
-            VStack(alignment: .leading, spacing: 3) {
-                line(num(s.steps), "steps")
-                if let t = s.totalCalories, t.value != nil { line(num(t), "total kcal") }
-                line(distance(s.distance), "· \(num(s.activeMinutes)) min active")
-            }
+            figure(num(s.steps), "steps")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .containerBackground(Theme.background, for: .widget)
     }
 
-    private func line(_ value: String, _ unit: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
-            Text(value).font(.system(.subheadline, design: .serif)).monospacedDigit().foregroundStyle(Theme.ink)
-            if !unit.isEmpty { Text(unit).font(.caption2).foregroundStyle(Theme.inkSecondary).lineLimit(1) }
+    private func figure(_ value: String, _ label: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(value).font(.system(size: 30, weight: .regular, design: .serif)).monospacedDigit()
+                .minimumScaleFactor(0.6).lineLimit(1).foregroundStyle(Theme.ink)
+            Text(label).font(.caption2).foregroundStyle(Theme.inkSecondary).lineLimit(1)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

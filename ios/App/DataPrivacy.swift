@@ -36,6 +36,7 @@ struct DataPrivacy: View {
 
             Section {
                 Text("If you installed Local Ring through TestFlight, Apple shares crash reports, basic usage and any feedback you send with the developer. If you built it from source, nothing is sent. Leave personal readings, transfer codes, routes and private screenshots out of feedback and public reports.")
+                Text("Local Ring keeps a short connection record: when it looked for your ring, signal strength, ring battery and error codes. It has no health readings or keys. It stays on this iPhone unless you share it from Advanced.")
                 Text("Local Ring is an independent wellness app for adults. Measurements and scores are estimates. Don’t use them to make medical decisions.")
             } header: { SettingsHeader("Feedback and crash reports") }
             .panelRows()

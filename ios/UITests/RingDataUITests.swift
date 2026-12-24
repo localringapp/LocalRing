@@ -350,7 +350,16 @@ final class DeviceOnlyUITests: XCTestCase {
         for button in ["Move to a new iPhone", "Earlier keys", "Log", "Choose folder", "Pause for the Mac (2 hours)"] {
             XCTAssertFalse(app.buttons[button].exists)
         }
-        app.buttons["Move from another iPhone"].tapWhenReady()
+        let record = app.buttons["Connection record"]
+        for _ in 0..<4 where !record.isHittable { app.swipeUp() }
+        record.tapWhenReady()
+        XCTAssertTrue(app.navigationBars["Connection record"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Share record"].exists)
+        capture("Connection record")
+        app.buttons["BackButton"].firstMatch.tapWhenReady()
+        let move = app.buttons["Move from another iPhone"]
+        for _ in 0..<4 where !move.isHittable { app.swipeDown() }
+        move.tapWhenReady()
         XCTAssertTrue(app.buttons["Scan reply"].waitForExistence(timeout: 15))
         app.buttons["Cancel"].tapWhenReady()
         XCTAssertFalse(app.buttons["Move to a new iPhone"].exists)

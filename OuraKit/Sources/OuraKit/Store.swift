@@ -466,6 +466,15 @@ public final class Store {
             """, [serial, hardware, firmware, Int64(Date().timeIntervalSince1970)])
     }
 
+    /// The software version the ring gave at its last sync.
+    public func ringFirmware() throws -> String? {
+        var version: String?
+        try run("SELECT firmware FROM device ORDER BY updated_unix DESC LIMIT 1", []) { row in
+            version = sqlite3_column_text(row, 0).map { String(cString: $0) }
+        }
+        return version.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// The first successful sync in the current run of one ring. Old database
     /// imports can have newer row IDs, so order by the sync clock. With one ring
     /// all its history is eligible, including data from before the first sync.

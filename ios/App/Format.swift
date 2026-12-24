@@ -70,7 +70,7 @@ enum Format {
 /// Keep these strings independent of the original BLE or filesystem error.
 extension RingIssue {
     /// While a sync is still trying to connect.
-    static let stillLooking = "Still looking for your ring. Put it on its powered charger next to this iPhone. That can wake a ring that isn’t answering."
+    static let stillLooking = "Still looking for your ring. Some take a few minutes to answer. You can leave the app: it syncs by itself when the ring answers. Charging the ring usually brings it back at once."
 
     var offerSettings: Bool { [.denied, .staleRecord, .off].contains(self) }
 
@@ -103,7 +103,7 @@ extension RingIssue {
         case .off: return "Turn on Bluetooth on this iPhone, then try again."
         case .unassigned: return "If this is your own unassigned ring, choose Set up a reset ring. You don’t need to reset it again."
         case .rejected: return "If you used Local Ring before, try Advanced → Earlier keys or move the pairing from your other iPhone. Don’t reset a working ring. You could lose unsynced readings."
-        case .notFound: return "Put your ring on its powered charger next to this iPhone. Close other apps using the ring and try again."
+        case .notFound: return "Local Ring keeps listening and syncs by itself when the ring answers. Readings stay on the ring until then. Charging the ring next to this iPhone usually brings it back at once."
         case .interrupted: return "Keep the ring nearby and try again with the saved key. If setup never finished on an unassigned ring, choose the reset-ring option."
         case .storage: return "Unlock this iPhone and check free space in Settings → General → iPhone Storage. Retry before removing the app or changing the pairing."
         case .keychain: return "Unlock this iPhone and try again. Don’t reset your ring or remove the app."

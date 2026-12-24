@@ -37,15 +37,16 @@ public class FrameLink: NSObject {
     /// Connect and subscribe to the ring's notifications.
     public func connect(knownID: UUID? = nil, scanSeconds: Double = 60) throws { fatalError("subclass") }
     public func disconnect() {}
-    /// Leave a connection request with the system that starts after `delay` seconds and completes
+    /// Leave a connection request with the system that starts after `delay` seconds (0: at once) and completes
     /// whenever the ring is in range, even with the app suspended or relaunched in the background.
     /// `onRingConnected` reports it. Only the Bluetooth link does this; elsewhere it does nothing.
     public func arm(knownID: UUID, after delay: Double) {}
     /// iOS refuses delayed requests on this phone, so `arm` leaves them without a delay and the
     /// app holds the link between syncs. Only the Bluetooth link can say so.
     public var delayRefused: Bool { get { false } set {} }
-    /// Withdraw a request left by `arm`.
-    public func disarm() {}
+    /// Withdraw a request left by `arm`. `keepingWait`: only a delayed one. A request that is already
+    /// listening for the ring stays, because a ring can take minutes to answer.
+    public func disarm(keepingWait: Bool = false) {}
     /// Called (on a private queue) when an armed request connects, or iOS hands back a connected
     /// ring at a background relaunch, while no `connect` is running. Set once, early: a wake that
     /// arrives before the handler is set is reported when it is.

@@ -168,7 +168,9 @@ struct RingHero: View {
         if !model.hasKey { return "No ring key on this iPhone yet" }
         if model.isPaused { return "Syncing is paused on this iPhone" }
         var lines = ["Synced \(Format.ago(model.lastSync, now: now))"]
-        if model.backgroundPaused {
+        if model.waitingForRing {
+            lines.append("Listening for your ring. It syncs when the ring answers.")
+        } else if model.backgroundPaused {
             lines.append("Background syncs are off until you open the app")
         } else if model.isPaired && !model.accessorySetUp && !model.isSimulator {
             lines.append("Background syncs stop if you close the app: see Advanced")
@@ -435,8 +437,10 @@ struct AdvancedView: View {
                     DetailRow(label: "Last background sync", value: Format.ago(model.lastBackgroundSync, now: ctx.date))
                 }
                 DetailRow(label: "Status", value: !model.isPaired ? "no ring" : model.isPaused ? "paused" : model.backgroundPaused ? "open app to resume" : "enabled")
-                if model.delayRefused {
-                    Toggle("Stay connected between syncs", isOn: $model.stayConnected)
+                if model.isPaired || model.isSimulator {
+                    Toggle("Stay connected between syncs", isOn: Binding(get: { model.keepsConnection },
+                                                                         set: { model.setStayConnected($0) }))
+                        .disabled(model.busy != nil)
                 }
                 if model.isPaired && !model.isSimulator {
                     if !model.accessorySetUp {
@@ -449,7 +453,14 @@ struct AdvancedView: View {
                     }
                 }
             } header: { SettingsHeader("Background sync") } footer: {
-                Text("Keep the ring nearby and Bluetooth on. iOS determines when Local Ring can sync in the background. Open Local Ring to check for new readings.")
+                Text("Keep the ring nearby and Bluetooth on. iOS determines when Local Ring can sync in the background. Open Local Ring to check for new readings. Local Ring turns on Stay connected by itself if your ring is hard to reach. It can use more ring battery.")
+            }
+            .panelRows()
+            Section {
+                DetailRow(label: "Ring software", value: model.ringFirmware ?? "not read yet")
+                NavigationLink("Connection record") { ConnectionRecordView() }
+            } header: { SettingsHeader("Connection") } footer: {
+                Text("If your ring won’t connect, the record shows what happened.")
             }
             .panelRows()
             Section {
@@ -524,6 +535,38 @@ struct EarlierKeysView: View {
         } message: { _ in
             Text("The key in use now is set aside, so you can switch back here.")
         }
+    }
+}
+
+/// Recent connection events, to share when the ring won't connect.
+struct ConnectionRecordView: View {
+    @EnvironmentObject var model: RingModel
+
+    var body: some View {
+        List {
+            Section {
+                ShareLink(item: model.connectionReport) { Label("Share record", systemImage: "square.and.arrow.up") }
+            } footer: {
+                Text("Times, signal strength, ring battery and error codes from recent connections, with the app, iOS and ring software versions. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
+            }
+            .panelRows()
+            Section {
+                if model.connectionRecord.notes.isEmpty {
+                    Text("Nothing recorded yet").foregroundStyle(Theme.inkSecondary)
+                }
+                ForEach(model.connectionRecord.notes.reversed()) { note in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(note.text).foregroundStyle(Theme.ink)
+                        Text(note.last.formatted(date: .abbreviated, time: .standard) + (note.count > 1 ? ", \(note.count) times" : ""))
+                            .font(.footnote).foregroundStyle(Theme.inkSecondary).monospacedDigit()
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            } header: { SettingsHeader("Newest first") }
+            .panelRows()
+        }
+        .settingsPage()
+        .navigationTitle("Connection record")
     }
 }
 

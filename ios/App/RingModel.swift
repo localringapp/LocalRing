@@ -135,6 +135,16 @@ final class RingModel: ObservableObject {
     @Published var stayConnected = UserDefaults.standard.object(forKey: "stayConnected") as? Bool ?? true {
         didSet { UserDefaults.standard.set(stayConnected, forKey: "stayConnected") }
     }
+    /// The same where iOS accepts the delay. Off unless asked for: it uses more of the ring's battery, but
+    /// a ring that only answers on its charger can be connected there and then put on.
+    @Published private(set) var holdAnyway = UserDefaults.standard.bool(forKey: "holdConnection")
+    /// The link is left open after a sync instead of being closed.
+    var keepsConnection: Bool { delayRefused ? stayConnected : holdAnyway }
+    /// The last sync couldn't reach the ring. A request stays with iOS, and the ring syncs when it answers.
+    @Published private(set) var waitingForRing = false
+    /// How recent connections went (Ring, Advanced, Connection record).
+    @Published private(set) var connectionRecord = ConnectionRecord()
+    @Published private(set) var ringFirmware: String?
     /// The Trends tab: one point per day, oldest first.
     @Published private(set) var trend: [DayPoint] = []
     @Published private(set) var trendLoading = false
@@ -232,6 +242,8 @@ final class RingModel: ObservableObject {
         visibility = try database.preference("visibility") ?? TodayVisibility()
         spot = try database.preference("spotReadings") ?? [:]
         lastBackgroundSync = try database.preference("lastBackgroundSync")
+        connectionRecord = try database.preference("connectionRecord") ?? ConnectionRecord()
+        ringFirmware = try? database.ringFirmware()
         healthConnected = try database.preference("healthConnected") ?? false
         lastHealthRead = try database.preference("lastHealthRead")
         hasHealthCopies = try database.hasHealthCopies()
@@ -282,11 +294,53 @@ final class RingModel: ObservableObject {
         #endif
     }
 
+    private func note(_ event: ConnectionNote.Event, _ number: Int? = nil, at date: Date = Date()) {
+        guard storageReady, !erasing, !needsEraseRetry else { return }
+        connectionRecord.add(event, number, at: date)
+        // While the ring is being read the store can be busy for seconds; `run` saves this when it ends.
+        if busy == nil { save(connectionRecord, "connectionRecord") }
+    }
+
+    /// What to send when the ring won't connect. No readings, keys or ids.
+    var connectionReport: String {
+        let info = Bundle.main.infoDictionary
+        return connectionRecord.report(heading: [
+            "Local Ring \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
+            "Ring software: \(ringFirmware ?? "unknown")",
+            "Set up for background syncs: \(accessorySetUp ? "yes" : "no")",
+            "Delayed requests: \(delayRefused ? "refused by iOS" : "not refused")",
+            "Stay connected between syncs: \(keepsConnection ? "on" : "off")",
+        ])
+    }
+
+    func setStayConnected(_ on: Bool) {
+        if delayRefused { stayConnected = on } else { holdConnection(on) }
+        UserDefaults.standard.set(true, forKey: "holdChosen")
+        if delayRefused { note(on ? .stayConnectedOn : .stayConnectedOff) }
+        if !on, busy == nil { worker.async { [link] in link?.disarm(); link?.disconnect() } }
+    }
+
+    private func holdConnection(_ on: Bool) {
+        holdAnyway = on
+        UserDefaults.standard.set(on, forKey: "holdConnection")
+        note(on ? .stayConnectedOn : .stayConnectedOff)
+    }
+
+    /// A ring that is hard to find again is kept connected, unless its owner has decided otherwise.
+    private func holdIfHardToReach() {
+        guard !holdAnyway, !delayRefused, !UserDefaults.standard.bool(forKey: "holdChosen"),
+              connectionRecord.hardToReach else { return }
+        holdConnection(true)
+    }
+
     private func makeLink(selected: UUID? = nil) {
         #if !targetEnvironment(simulator)
         guard let target = selected ?? ringID ?? pendingID else { return }
         let log: (String) -> Void = { _ in }
-        let ble = RingLink(restoreID: "ring-central", selectedID: target, log: log)
+        let ble = RingLink(restoreID: "ring-central", selectedID: target, log: log) { [weak self] event, number in
+            let now = Date()
+            Task { @MainActor in self?.note(event, number, at: now) }
+        }
         let build = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
         delayRefused = UserDefaults.standard.string(forKey: "delayRefusedBuild") == build
         ble.delayRefused = delayRefused
@@ -422,7 +476,9 @@ final class RingModel: ObservableObject {
             store = database
             storageReady = true
             lastError = nil
+            note(.appStarted, Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))
             startBluetooth()
+            holdIfHardToReach()
             watchHealth()
             if trackRides { tracker.start() }
             refresh()
@@ -648,9 +704,12 @@ final class RingModel: ObservableObject {
         }
         // Decided by who asked, not by applicationState: that still reads "inactive" when the app
         // opens, which once gave the morning sync 20 s and scored readiness on half a night.
-        let background = origin != .app
+        // The ring answering while the app is on screen isn't short of time either.
+        let background = origin != .app && UIApplication.shared.applicationState != .active
         lastSyncAttempt = Date()
         let myRun = runID + 1 // the number `run` gives this sync
+        let keep = keepsConnection
+        note(background ? .lookingInBackground : .looking)
         run("Syncing", origin: origin, completion: completion) { [weak self, link, store, ringID] log in
             let started = Date()
             let deadline = started.addingTimeInterval(background ? 20 : 300)
@@ -659,11 +718,14 @@ final class RingModel: ObservableObject {
                                  log: log) { _ in
                 Task { @MainActor in self?.lookingForRing(run: myRun) }
                 try link.connect(knownID: ringID, scanSeconds: background ? 10 : 60)
-                defer { link.disconnect() }
+                // A failed sync always lets go, so the next attempt starts afresh.
+                var finished = false
+                defer { if !(keep && finished) { link.disconnect() } }
                 Task { @MainActor in self?.foundRing(run: myRun) }
                 let ring = Ring(link: link, log: log)
                 let id = try ring.identity()
                 let r = try ring.sync(store: store, id: id, key: key, deadline: deadline)
+                finished = true
                 return r.battery
             }
         }
@@ -861,6 +923,7 @@ final class RingModel: ObservableObject {
             lastError = "Unlock your iPhone and connect your ring in the Ring tab first."
             return
         }
+        let keep = keepsConnection
         let stop = StopFlag()
         stopFlag = stop
         measurement = Measurement(kind: kind, phase: "Connecting to the ring…")
@@ -874,7 +937,8 @@ final class RingModel: ObservableObject {
         // ensureFeatures puts it back.
         run("Measuring", completion: { [weak self] ok in if !ok { self?.sync() } }) { [weak self, link, store, ringID] log in
             try link.connect(knownID: ringID, scanSeconds: 60)
-            defer { link.disconnect() }
+            var finished = false
+            defer { if !(keep && finished) { link.disconnect() } }
             let ring = Ring(link: link, log: log)
             let id = try ring.identity()
             try ring.authenticate(key: key)
@@ -958,6 +1022,7 @@ final class RingModel: ObservableObject {
                 if let final { self.spot[kind] = final }
                 if self.measurement?.kind == kind { self.measurement?.result = text }
             }
+            finished = true
             return nil
         }
     }
@@ -998,6 +1063,7 @@ final class RingModel: ObservableObject {
             // A ring at the edge of range can connect and drop over and over. Stop until the app
             // is opened or a background task runs, and let the ring go.
             backgroundPaused = true
+            note(.backgroundStopped)
             worker.async { [link] in link?.disarm(); link?.disconnect() }
             return
         }
@@ -1007,8 +1073,8 @@ final class RingModel: ObservableObject {
             return
         }
         let since = now.timeIntervalSince(lastSyncAttempt ?? .distantPast)
-        if UIApplication.shared.applicationState != .active, since < syncGap {
-            if !stayConnected {
+        if !waitingForRing, UIApplication.shared.applicationState != .active, since < syncGap {
+            if !keepsConnection {
                 worker.async { [link] in link?.disarm(); link?.disconnect() }
             }
             return
@@ -1017,24 +1083,28 @@ final class RingModel: ObservableObject {
     }
 
     /// Leave the next armed connection request (after ring work, at a background launch, and when
-    /// the app leaves the screen). Not while the app is on screen. Does nothing while one waits.
+    /// the app leaves the screen). Not while the app is on screen, except to listen for a ring that
+    /// didn't answer. Does nothing while one waits.
     private func rearm(leaving: Bool = false) {
         guard !erasing else { return }
         // `leaving`: the scene is resigning active; applicationState may not say so yet.
-        guard leaving || UIApplication.shared.applicationState != .active else { return }
+        guard leaving || waitingForRing || UIApplication.shared.applicationState != .active else { return }
         guard !isPaused, !backgroundPaused, let id = ringID, KeyStore.load() != nil, let link else { return }
+        // Where iOS takes the delay, no delay means: connect as soon as possible and stay connected.
+        // After a try the ring didn't answer, listen at once: 20 minutes of not listening could miss it.
+        let now = waitingForRing || (holdAnyway && !delayRefused)
         worker.async { [weak self, link, store] in
             // A sync that ran out of time with history left comes back sooner to finish the download,
             // as long as it got somewhere (one that keeps failing waits the usual 20 minutes).
             let d = (try? store?.downloaded()) ?? nil
             let catchUp = (d?.behind ?? 0) > 15 * 60 && (d?.added ?? 0) > 0
             Task { @MainActor [weak self] in self?.syncGap = catchUp ? Self.catchUpInterval : Self.minimumGap }
-            link.arm(knownID: id, after: catchUp ? Self.catchUpInterval : Self.backgroundInterval)
+            link.arm(knownID: id, after: now ? 0 : catchUp ? Self.catchUpInterval : Self.backgroundInterval)
         }
     }
 
-    /// The app came on screen: the loop guard resets, any reconnect request is withdrawn (the app
-    /// syncs itself while on screen), and the ring syncs if it's been a while.
+    /// The app came on screen: the loop guard resets, a delayed reconnect request is withdrawn (the app
+    /// syncs itself while on screen; one already listening stays), and the ring syncs if it's been a while.
     func becameActive() {
         guard !erasing else { return }
         backgroundPaused = false
@@ -1062,7 +1132,7 @@ final class RingModel: ObservableObject {
             return
         }
         #endif
-        if let link { worker.async { link.disarm() } }
+        if let link { worker.async { link.disarm(keepingWait: true) } }
         if link == nil && busy == nil && canSync { makeLink() }
         if due && canSync { sync() }
     }
@@ -1109,6 +1179,15 @@ final class RingModel: ObservableObject {
                 }
                 self.busy = nil
                 if let battery { self.liveBattery = battery }
+                if label == "Syncing" || label == "Connecting" || label == "Pairing" {
+                    if ok { self.ringFirmware = (try? self.screenStore?.ringFirmware()) ?? self.ringFirmware }
+                    self.note(ok ? .synced : .syncFailed, ok ? battery : failure?.place)
+                    self.waitingForRing = label == "Syncing" && failure == .notFound
+                    if ok { self.lastError = nil } // from an earlier try that the ring didn't answer
+                    self.holdIfHardToReach()
+                } else {
+                    self.save(self.connectionRecord, "connectionRecord")
+                }
                 if let failure {
                     if origin == .app { self.lastError = failure.summary }
                     if label == "Connecting" || label == "Pairing" {
@@ -1123,6 +1202,8 @@ final class RingModel: ObservableObject {
                 }
                 self.refresh()
                 self.rearm()
+                // The ring answered in the moment between giving up and getting here.
+                if self.waitingForRing, self.link?.isConnected == true { self.sync(.ringNearby) }
                 completion?(ok)
                 if let kind = self.queuedMeasure { self.queuedMeasure = nil; self.measure(kind) }
                 await self.updateActivity(onlyIfHealthIsNew: !ok && origin != .app)
@@ -1202,7 +1283,11 @@ final class RingModel: ObservableObject {
         backgroundPaused = false
         pausedUntil = nil
         stayConnected = true
-        for name in ["askMigrationTries", "delayRefusedBuild", "stayConnected", "trendDays", "readinessExpanded"] {
+        holdAnyway = false
+        waitingForRing = false
+        connectionRecord = ConnectionRecord()
+        ringFirmware = nil
+        for name in ["holdConnection", "holdChosen", "askMigrationTries", "delayRefusedBuild", "stayConnected", "trendDays", "readinessExpanded"] {
             UserDefaults.standard.removeObject(forKey: name)
         }
         scheduleBackgroundRefresh()
@@ -1414,6 +1499,11 @@ final class RingModel: ObservableObject {
                 guard model.healthChanged.count == 1 else { return }
                 try? await Task.sleep(for: .seconds(3))
                 let keepAlive = BackgroundWork("Health changed")
+                // iOS woke the app anyway: use a link that is still open, if a sync is due.
+                if model.keepsConnection, model.busy == nil, model.link?.isConnected == true,
+                   Date().timeIntervalSince(model.lastSyncAttempt ?? .distantPast) >= model.syncGap {
+                    model.sync(.ringNearby)
+                }
                 await model.updateActivity(onlyIfHealthIsNew: true)
                 keepAlive.end()
             }
@@ -1566,7 +1656,8 @@ final class RingModel: ObservableObject {
 
     private func handle(_ task: BGTask, _ origin: SyncOrigin) {
         scheduleBackgroundRefresh()
-        task.expirationHandler = { [link] in link?.disconnect() }
+        // Only a link that is up: a request still waiting for the ring stays with iOS.
+        task.expirationHandler = { [link] in if link?.isConnected == true { link?.disconnect() } }
         sync(origin) { [weak self] ok in
             // Also when the sync didn't run (busy, paused): leave the reconnect request.
             self?.rearm()

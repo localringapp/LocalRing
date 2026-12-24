@@ -3,7 +3,7 @@ import Foundation
 /// Only these categories cross from Bluetooth, storage and the iOS picker
 /// into the interface. Framework errors can include peripheral identifiers,
 /// file paths and other details unsuitable for a feedback screenshot.
-public enum RingIssue: Equatable, Sendable {
+public enum RingIssue: Equatable, Sendable, CaseIterable {
     case cancelled, denied, inactive, staleRecord, off, unassigned, rejected, notFound, interrupted
     case storage, keychain, wrongRing, unsupported, incomplete, unknown
 
@@ -27,5 +27,12 @@ public enum RingIssue: Equatable, Sendable {
                     "isn't connected", "no battery reply") { self = .interrupted }
         else if has("cursor saved", "sync again to resume") { self = .incomplete }
         else { self = .unknown }
+    }
+
+    /// Its place in the list, for the connection record.
+    public var place: Int { Self.allCases.firstIndex(of: self)! }
+    public init?(place: Int) {
+        guard Self.allCases.indices.contains(place) else { return nil }
+        self = Self.allCases[place]
     }
 }

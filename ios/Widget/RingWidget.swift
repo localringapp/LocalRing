@@ -33,7 +33,7 @@ struct ActivityWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "RingActivity", provider: Provider()) { ActivityWidgetView(entry: $0).privacySensitive() }
             .configurationDisplayName("Activity")
-            .description("Active calories, steps, distance and active time, from your ring, Apple Watch and iPhone together.")
+            .description("Active calories and steps, from your ring, Apple Watch and iPhone together.")
             .supportedFamilies([.accessoryRectangular, .accessoryCircular, .accessoryInline, .systemSmall])
     }
 }
