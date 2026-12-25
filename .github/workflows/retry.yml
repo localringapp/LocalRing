@@ -1,0 +1,26 @@
+name: Retry tests that never got a Mac
+
+on:
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+
+permissions:
+  actions: write
+
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run the tests again if no machine picked them up
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          never_started=$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs" --jq \
+            '[.jobs[] | select(.conclusion != "success" and .conclusion != "skipped")] | length > 0 and all(.[]; (.steps | length) == 0)')
+          echo "Never started: $never_started"
+          if [ "$never_started" = true ]; then gh run rerun "$RUN"; fi
