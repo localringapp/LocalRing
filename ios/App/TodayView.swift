@@ -73,7 +73,8 @@ struct TodayView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let err = model.lastError {
-                    ErrorBanner(text: err, retry: model.canSync && model.busy == nil ? { model.sync() } : nil)
+                    ErrorBanner(text: err, retry: model.canSync && model.busy == nil ? { model.sync() } : nil,
+                                report: model.isPaired || model.isSimulator ? model.connectionReport : nil)
                         .padding(.bottom, Theme.Space.l)
                         .transition(.opacity)
                 } else if model.ringOutOfReach {
@@ -333,6 +334,8 @@ struct SyncButton: View {
 struct ErrorBanner: View {
     let text: String
     var retry: (() -> Void)? = nil
+    /// The connection record, offered for sharing where the failure shows.
+    var report: String? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: Theme.Space.s) {
@@ -341,14 +344,15 @@ struct ErrorBanner: View {
                 .foregroundStyle(Theme.ink)
                 .symbolRenderingMode(.hierarchical)
                 .fixedSize(horizontal: false, vertical: true)
-            if let retry {
-                Button("Try again", action: retry)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Theme.warning)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -Theme.Space.m)
-                    .padding(.leading, 28)
+            if retry != nil || report != nil {
+                HStack(spacing: Theme.Space.xl) {
+                    if let retry { Button("Try again", action: retry).frame(minHeight: 44).contentShape(Rectangle()) }
+                    if let report { ShareLink("Send report", item: report).labelStyle(.titleOnly).frame(minHeight: 44).contentShape(Rectangle()) }
+                }
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Theme.warning)
+                .padding(.vertical, -Theme.Space.m)
+                .padding(.leading, 28)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

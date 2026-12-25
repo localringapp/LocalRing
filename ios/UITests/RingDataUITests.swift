@@ -343,6 +343,19 @@ final class DeviceOnlyUITests: XCTestCase {
         XCTAssertTrue(view.waitForExistence(timeout: 10), "A new read requires a tap")
     }
 
+    /// The person whose ring won't sync can send the connection record from where the failure shows.
+    func testAFailedSyncOffersTheReport() {
+        var app = launch(["-shot", "today", "-shotState", "error"])
+        XCTAssertTrue(app.buttons["Send report"].waitForExistence(timeout: 20))
+        capture("Failed sync today")
+        app.buttons["Send report"].tapWhenReady()
+        XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 15), "The share sheet opens")
+        app.terminate()
+        app = launch(["-shot", "ring", "-shotState", "error"])
+        XCTAssertTrue(app.buttons["Send report"].waitForExistence(timeout: 20))
+        capture("Failed sync ring")
+    }
+
     func testAdvancedHasNoFolderLogOrPreviousUser() {
         let app = launch(["-shot", "advanced"])
         XCTAssertTrue(app.navigationBars["Advanced"].waitForExistence(timeout: 20))

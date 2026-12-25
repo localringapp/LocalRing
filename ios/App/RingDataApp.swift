@@ -20,6 +20,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    func applicationWillTerminate(_ application: UIApplication) { RingModel.shared.ending() }
+
     /// Cover the window itself, including presented sheets, before iOS
     /// captures a scene for the app switcher. No data goes into the cover.
     private final class PrivacyCover: UIView {}

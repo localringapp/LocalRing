@@ -304,13 +304,32 @@ final class RingModel: ObservableObject {
     /// What to send when the ring won't connect. No readings, keys or ids.
     var connectionReport: String {
         let info = Bundle.main.infoDictionary
+        let refresh: String
+        switch UIApplication.shared.backgroundRefreshStatus {
+        case .available: refresh = "on"
+        case .denied: refresh = "off"
+        case .restricted: refresh = "restricted"
+        @unknown default: refresh = "unknown"
+        }
+        let time = Date.FormatStyle(date: .abbreviated, time: .shortened)
         return connectionRecord.report(heading: [
+            "Shared: \(Date().formatted(time))",
             "Local Ring \(info?["CFBundleShortVersionString"] as? String ?? "?") (\(info?["CFBundleVersion"] as? String ?? "?")), iOS \(UIDevice.current.systemVersion)",
             "Ring software: \(ringFirmware ?? "unknown")",
             "Set up for background syncs: \(accessorySetUp ? "yes" : "no")",
             "Delayed requests: \(delayRefused ? "refused by iOS" : "not refused")",
             "Stay connected between syncs: \(keepsConnection ? "on" : "off")",
+            "Link now: \((link as? RingLink)?.linkNow ?? "none")",
+            "Last sync: \(lastSync?.formatted(time) ?? "never"), in the background: \(lastBackgroundSync?.formatted(time) ?? "never")",
+            "Syncing: \(isPaused ? "paused" : backgroundPaused ? "background stopped" : "on")",
+            "Background App Refresh: \(refresh). Low Power Mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")",
         ])
+    }
+
+    /// iOS or the person is closing the app. (Swiped away while it sleeps, it isn't told.)
+    func ending() {
+        note(.ending)
+        if storageReady, !erasing, !needsEraseRetry { save(connectionRecord, "connectionRecord") }
     }
 
     func setStayConnected(_ on: Bool) {
@@ -477,6 +496,7 @@ final class RingModel: ObservableObject {
             storageReady = true
             lastError = nil
             note(.appStarted, Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? ""))
+            if Self.launch.bluetooth { note(.wokenByRing) }
             startBluetooth()
             holdIfHardToReach()
             watchHealth()
@@ -717,16 +737,29 @@ final class RingModel: ObservableObject {
             return try Retry.run(attempts: background ? 2 : 3, deadline: started.addingTimeInterval(background ? 25 : 300),
                                  log: log) { _ in
                 Task { @MainActor in self?.lookingForRing(run: myRun) }
-                try link.connect(knownID: ringID, scanSeconds: background ? 10 : 60)
-                // A failed sync always lets go, so the next attempt starts afresh.
-                var finished = false
-                defer { if !(keep && finished) { link.disconnect() } }
-                Task { @MainActor in self?.foundRing(run: myRun) }
-                let ring = Ring(link: link, log: log)
-                let id = try ring.identity()
-                let r = try ring.sync(store: store, id: id, key: key, deadline: deadline)
-                finished = true
-                return r.battery
+                var stage = SyncStep.connecting
+                do {
+                    try link.connect(knownID: ringID, scanSeconds: background ? 10 : 60)
+                    // A failed sync always lets go, so the next attempt starts afresh.
+                    var finished = false
+                    defer { if !(keep && finished) { link.disconnect() } }
+                    Task { @MainActor in self?.foundRing(run: myRun) }
+                    let ring = Ring(link: link, log: log)
+                    stage = .ringDetails
+                    let id = try ring.identity()
+                    stage = .history
+                    let r = try ring.sync(store: store, id: id, key: key, deadline: deadline)
+                    finished = true
+                    return r.battery
+                } catch {
+                    let step = SyncStep(error.localizedDescription, during: stage).place, now = Date()
+                    let code = ConnectionNote.isBluetooth(error) ? ConnectionNote.code(error) : nil
+                    Task { @MainActor in
+                        self?.note(.failedAt, step, at: now)
+                        if let code { self?.note(.bluetoothError, code, at: now) }
+                    }
+                    throw error
+                }
             }
         }
     }
@@ -1111,6 +1144,7 @@ final class RingModel: ObservableObject {
         wakes = []
         if !storageReady { openStore() }
         guard storageReady, !needsEraseRetry else { return }
+        note(.opened)
         if motionEnabled, !MotionHistory.authorized { setMotion(false) }
         if trackRides, !tracker.enabled { tracker.start() }
         refresh()
@@ -1148,6 +1182,7 @@ final class RingModel: ObservableObject {
     /// The app left the screen: leave the reconnect request (if leavingScreen didn't), schedule the
     /// backups and update the widget.
     func enteredBackground() {
+        note(.leftScreen)
         scheduleBackgroundRefresh()
         rearm()
         reloadWidget()
@@ -1656,6 +1691,7 @@ final class RingModel: ObservableObject {
 
     private func handle(_ task: BGTask, _ origin: SyncOrigin) {
         scheduleBackgroundRefresh()
+        note(.backgroundCheck)
         // Only a link that is up: a request still waiting for the ring stays with iOS.
         task.expirationHandler = { [link] in if link?.isConnected == true { link?.disconnect() } }
         sync(origin) { [weak self] ok in

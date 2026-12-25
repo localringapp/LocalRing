@@ -62,6 +62,38 @@ final class ConnectionRecordTests: XCTestCase {
         XCTAssertNil(RingIssue(place: 99))
     }
 
+    func testAFailedTrySaysWhichStep() {
+        func step(_ text: String) -> SyncStep { SyncStep(text, during: .history) }
+        XCTAssertEqual(step("timed out after 30 s waiting for the connection"), .connecting)
+        XCTAssertEqual(step("timed out after 30 s waiting for service discovery"), .services)
+        XCTAssertEqual(step("timed out after 90 s waiting for notifications to turn on"), .notifications)
+        XCTAssertEqual(step("timed out after 30 s waiting for the write to finish"), .writing)
+        XCTAssertEqual(step("firmware: the ring disconnected"), .ringDetails)
+        XCTAssertEqual(step("auth refused: wrong key"), .signIn)
+        XCTAssertEqual(step("clock: the ring disconnected"), .clock)
+        XCTAssertEqual(step("status SpO2: the ring disconnected"), .features)
+        // Bluetooth's own words don't say where the sync was.
+        XCTAssertEqual(step("The connection has timed out unexpectedly."), .history)
+        XCTAssertEqual(SyncStep("The specified device has disconnected from us.", during: .ringDetails), .ringDetails)
+        for s in SyncStep.allCases { XCTAssertEqual(SyncStep(place: s.place), s) }
+        XCTAssertNil(SyncStep(place: 99))
+        XCTAssertTrue(ConnectionNote.isBluetooth(NSError(domain: "CBErrorDomain", code: 6)))
+        XCTAssertFalse(ConnectionNote.isBluetooth(OuraError("no ring found")))
+    }
+
+    /// Nothing new may change what counts as a ring that is hard to reach.
+    func testOpeningTheAppDoesNotHideAMiss() {
+        let missed = RingIssue.notFound.place
+        var record = ConnectionRecord()
+        for _ in 1...2 {
+            record.add(.opened); record.add(.looking); record.add(.notHeard)
+            record.add(.failedAt, SyncStep.connecting.place); record.add(.syncFailed, missed); record.add(.leftScreen)
+        }
+        XCTAssertTrue(record.hardToReach)
+        for event in ConnectionNote.Event.allCases { record.add(event, 1) }
+        XCTAssertFalse(record.report(heading: []).contains("unknown"))
+    }
+
     func testEraseRemovesTheRecordAndTheRingSoftware() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }

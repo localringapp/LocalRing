@@ -27,6 +27,15 @@ public struct ConnectionNote: Codable, Equatable, Identifiable, Sendable {
         /// The number is the `RingIssue`'s place in its list.
         case syncFailed
         case stayConnectedOn, stayConnectedOff
+        /// iOS started the app for the ring, not its owner.
+        case wokenByRing
+        case opened, leftScreen, backgroundCheck, ending
+        /// The number is the `SyncStep` that failed. Noted for each try; `syncFailed` only for the last one.
+        case failedAt
+        /// Bluetooth's own reason for a failed try. The number is its error code.
+        case bluetoothError
+        /// Heard only when listening for anything at all: the ring is there but doesn't name its service.
+        case heardWithoutService
     }
 
     public let event: Event
@@ -64,20 +73,63 @@ public struct ConnectionNote: Codable, Equatable, Identifiable, Sendable {
         case .syncFailed: return "Sync failed: \(number.flatMap(RingIssue.init(place:)).map { "\($0)" } ?? "unknown")"
         case .stayConnectedOn: return "Stay connected turned on"
         case .stayConnectedOff: return "Stay connected turned off"
+        case .wokenByRing: return "iOS started the app for the ring"
+        case .opened: return "App opened"
+        case .leftScreen: return "App left the screen"
+        case .backgroundCheck: return "iOS gave the app time in the background"
+        case .ending: return "App closed"
+        case .failedAt: return "This try stopped at: \(number.flatMap(SyncStep.init(place:)).map { "\($0)" } ?? "unknown")"
+        case .bluetoothError: return "Bluetooth’s reason: \(code)"
+        case .heardWithoutService: return "Heard the ring without its service (\(n) dBm)"
         }
     }
 
     static let attOffset = 1000
 
+    /// The error came from Bluetooth itself, not from this app.
+    public static func isBluetooth(_ error: Error) -> Bool { (error as NSError).domain.hasPrefix("CB") }
+
     /// Bluetooth's own code. Codes of the attribute protocol overlap with the others, so they are moved up.
-    static func code(_ error: Error?) -> Int? {
+    public static func code(_ error: Error?) -> Int? {
         guard let error = error as NSError? else { return nil }
         return error.domain == "CBATTErrorDomain" ? attOffset + error.code : error.code
     }
 }
 
+/// Where in a sync a try stopped. Worked out from our own error texts, so no text itself is kept.
+/// Add new steps at the end: saved records store their position.
+public enum SyncStep: CaseIterable, Equatable, Sendable {
+    case bluetooth, finding, connecting, services, notifications, writing
+    case ringDetails, signIn, clock, features, history, storage, other
+
+    /// `stage`: where the caller was, for an error that doesn't say (Bluetooth's own).
+    public init(_ reason: String, during stage: SyncStep) {
+        let m = reason.lowercased()
+        func has(_ terms: String...) -> Bool { terms.contains { m.contains($0) } }
+        if has("bluetooth to power on", "bluetooth permission", "bluetooth is unavailable") { self = .bluetooth }
+        else if has("to advertise", "no ring found") { self = .finding }
+        else if has("waiting for the connection", "the connection:", "connect failed") { self = .connecting }
+        else if has("service discovery", "no oura service", "characteristics missing") { self = .services }
+        else if has("notifications to turn on") { self = .notifications }
+        else if has("the write to finish") { self = .writing }
+        else if has("firmware:", "serial:", "serial number", "hardware:", "battery:") { self = .ringDetails }
+        else if has("auth nonce", "authenticate:", "auth refused", "no auth reply") { self = .signIn }
+        else if has("clock") { self = .clock }
+        else if has("status ", "enable ", "restore ") && has("the ring disconnected") { self = .features }
+        else if has("history") { self = .history }
+        else if has("storage", "database", "sqlite", "disk is full") { self = .storage }
+        else { self = stage }
+    }
+
+    public var place: Int { Self.allCases.firstIndex(of: self)! }
+    public init?(place: Int) {
+        guard Self.allCases.indices.contains(place) else { return nil }
+        self = Self.allCases[place]
+    }
+}
+
 public struct ConnectionRecord: Codable, Equatable, Sendable {
-    public static let limit = 300
+    public static let limit = 500
     /// Oldest first.
     public private(set) var notes: [ConnectionNote] = []
 

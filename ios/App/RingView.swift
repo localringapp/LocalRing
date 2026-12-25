@@ -153,6 +153,10 @@ struct RingHero: View {
                 if let err = model.lastError ?? (model.ringOutOfReach ? RingIssue.stillLooking : nil) {
                     Text(err).font(.footnote).foregroundStyle(Theme.warning).multilineTextAlignment(.center)
                 }
+                if model.isPaired || model.isSimulator, model.lastError != nil || model.waitingForRing {
+                    ShareLink("Send report", item: model.connectionReport).labelStyle(.titleOnly)
+                        .font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
+                }
             }
             .frame(maxWidth: beside ? 260 : nil, alignment: .leading)
         }
@@ -547,7 +551,7 @@ struct ConnectionRecordView: View {
             Section {
                 ShareLink(item: model.connectionReport) { Label("Share record", systemImage: "square.and.arrow.up") }
             } footer: {
-                Text("Times, signal strength, ring battery and error codes from recent connections, with the app, iOS and ring software versions. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
+                Text("Times, signal strength, ring battery and error codes from recent connections, when the app was open, the app, iOS and ring software versions, and the iPhone settings that affect syncing. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
             }
             .panelRows()
             Section {

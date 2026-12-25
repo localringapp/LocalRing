@@ -65,6 +65,8 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     private let note: (ConnectionNote.Event, Int?) -> Void
     /// This connection attempt already noted a ring that isn't the selected one.
     private var notedOther = false
+    /// Listening for anything, not only for the ring's service.
+    private var wide = false
 
     /// `restoreID` turns on iOS state restoration (the system relaunches the app for BLE events).
     public init(restoreID: String? = nil, selectedID: UUID? = nil, log: @escaping (String) -> Void,
@@ -87,6 +89,14 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         set { q.sync { refused = newValue } }
     }
     public override var peripheralID: UUID? { q.sync { peripheral?.identifier } }
+    /// For the connection report: the link as iOS sees it now, and since when a request has been waiting.
+    public var linkNow: String {
+        q.sync {
+            guard central != nil else { return "Bluetooth not started" }
+            let waiting = left.map { ", request left \(Int(Date().timeIntervalSince($0.at) / 60)) min ago" } ?? ""
+            return (peripheral.map { Self.name($0.state) } ?? "not tried yet") + waiting
+        }
+    }
 
     private static func needsPairing(_ e: Error) -> Bool {
         guard let att = e as? CBATTError else { return false }
@@ -222,14 +232,24 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     /// Wait for the connection just asked for. `listening`: when it takes longer than usual, also scan. That
     /// tells a ring that is silent from one that is there and won't connect, and makes iOS listen harder.
     private func waitForConnection(listening: Bool) throws {
-        let limit = 30.0, alone = 5.0
+        let limit = 30.0, alone = 5.0, open = 8.0
         do {
             try wait(listening ? alone : limit, "the connection") { connected }
         } catch where Self.timedOut(error) {
             guard listening else { note(.noConnection, nil); throw error }
             q.sync { central?.scanForPeripherals(withServices: [UUIDs.service], options: nil) }
-            defer { q.sync { central?.stopScan() } }
-            do { try wait(limit - alone, "the connection") { connected } } catch where Self.timedOut(error) {
+            defer { q.sync { wide = false; central?.stopScan() } }
+            do {
+                do { try wait(limit - alone - open, "the connection") { connected } } catch where Self.timedOut(error) {
+                    // Last seconds: anything at all, in case the ring is there but leaves its service out.
+                    q.sync {
+                        wide = true
+                        central?.stopScan()
+                        central?.scanForPeripherals(withServices: nil, options: nil)
+                    }
+                    try wait(open, "the connection") { connected }
+                }
+            } catch where Self.timedOut(error) {
                 cond.lock(); let heard = !candidates.isEmpty; cond.unlock()
                 note(heard ? .heardButNoConnection : .notHeard, nil)
                 throw error
@@ -393,10 +413,10 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     public func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData ad: [String: Any], rssi: NSNumber) {
         guard c.isScanning else { return }
         guard selection.accepts(p.identifier) else {
-            if !notedOther { notedOther = true; note(.otherRingHeard, nil) }
+            if !notedOther, !wide { notedOther = true; note(.otherRingHeard, nil) }
             return
         }
-        if candidates[p.identifier] == nil { note(.ringHeard, rssi.intValue) }
+        if candidates[p.identifier] == nil { note(wide ? .heardWithoutService : .ringHeard, rssi.intValue) }
         signal { candidates[p.identifier] = (p, rssi.intValue) }
     }
     public func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
