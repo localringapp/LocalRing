@@ -1,9 +1,8 @@
 # Local Ring
 
-[![Tests](https://github.com/nickwells01/LocalRing/actions/workflows/ci.yml/badge.svg)](https://github.com/nickwells01/LocalRing/actions/workflows/ci.yml)
+[![Tests](https://github.com/localringapp/LocalRing/actions/workflows/ci.yml/badge.svg)](https://github.com/localringapp/LocalRing/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](LICENSE)
 [![Platform: iOS 18+](https://img.shields.io/badge/iOS-18%2B-lightgrey.svg)](ios/project.yml)
-[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?logo=githubsponsors)](https://github.com/sponsors/nickwells01)
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-Buy_me_a_beer-ff5e5b?logo=kofi&logoColor=white)](https://ko-fi.com/localring)
 
 An independent iPhone app and Lock Screen widget for **Oura Ring 4** that keeps your data on your phone. It talks to the ring directly over Bluetooth, with no account, server, analytics or ads. Built in Swift and SwiftUI.
@@ -69,7 +68,7 @@ You can look around without a ring. To pair one, use a spare or one you have alr
 
 1. **Clone the repository**
    ```bash
-   git clone https://github.com/nickwells01/LocalRing.git
+   git clone https://github.com/localringapp/LocalRing.git
    cd LocalRing
    ```
 
@@ -116,7 +115,6 @@ swift test --package-path OuraKit
 
 Local Ring is free and open source — no subscriptions, no ads, and no tracking. If it's useful to you and you'd like to buy me a beer to support maintenance:
 
-- **GitHub Sponsors:** [github.com/sponsors/nickwells01](https://github.com/sponsors/nickwells01)
 - **Ko-fi:** [ko-fi.com/localring](https://ko-fi.com/localring)
 
 ---
