@@ -19,13 +19,13 @@ public enum RingIssue: Equatable, Sendable, CaseIterable {
         else if has("refused the key", "auth refused") { self = .rejected }
         else if has("keychain", "saved ring key", "randomness for a key") { self = .keychain }
         else if has("storage", "database", "sqlite", "disk is full") { self = .storage }
-        else if has("choose your ring", "choose the ring already") { self = .wrongRing }
+        else if has("choose your ring") { self = .wrongRing }
         else if has("no oura service", "characteristics missing") { self = .unsupported }
         else if has("error 200", "error 150", "sheet closed", "no ring found", "advertise",
                     "waiting for the connection", "no answer from ios", "connect failed") { self = .notFound }
         else if has("disconnected", "timed out", "no reply", "no auth reply", "no auth nonce",
-                    "isn't connected", "no battery reply") { self = .interrupted }
-        else if has("cursor saved", "sync again to resume") { self = .incomplete }
+                    "isn't connected", "no battery reply", "did not answer the clock") { self = .interrupted }
+        else if has("sent no new events", "sync again to resume") { self = .incomplete }
         else { self = .unknown }
     }
 

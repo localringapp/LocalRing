@@ -34,7 +34,6 @@ enum Theme {
     static let resting = heart
     static let hrv = heart
     static let oxygen = sleep
-    static let breath = sleep
     static let temp = sleep
     static let battery = readiness
     static let warning = Color(light: 0xA3441F, dark: 0xE88A62)
@@ -67,15 +66,13 @@ enum Theme {
     }
 
     /// Type roles, all Dynamic Type. Screen titles and panel headings are serif (serifTitle,
-    /// SectionLabel, SettingsHeader). Values are serif numerals in the five sizes below. Labels are
+    /// SectionLabel, SettingsHeader). Values are serif numerals in the sizes below. Labels are
     /// .subheadline, supporting lines .caption, notes .footnote, all in the system sans.
     enum Size {
         /// A live reading filling a sheet.
         static let live: CGFloat = 72
         /// The readiness score in the centre of the day dial.
         static let hero: CGFloat = 58
-        /// A score inside a small dial.
-        static let score: CGFloat = 50
         /// The one number a panel leads with.
         static let lead: CGFloat = 40
         /// A trend's average, a score beside a lead value.
@@ -84,8 +81,6 @@ enum Theme {
         static let row: CGFloat = 26
         /// The three numbers under the day dial.
         static let key: CGFloat = 24
-        /// A small figure next to something bigger.
-        static let small: CGFloat = 20
     }
 
     /// Readiness bands: sage at the top, brass in the middle, then clay and red.
@@ -155,11 +150,6 @@ extension View {
 
     /// Rows of a List or Form on the panel colour, for settings-style screens.
     func panelRows() -> some View { listRowBackground(Theme.surface) }
-
-    /// The standard screen backdrop for a List or Form.
-    func instrumentList() -> some View {
-        scrollContentBackground(.hidden).background { ScreenBackground() }
-    }
 
     /// Liquid Glass buttons where the system has them, bordered ones before.
     @ViewBuilder

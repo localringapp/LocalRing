@@ -1,6 +1,5 @@
 // What `Ring` needs from a connection: write a request and collect the reply frames. The real
-// one is `RingLink` (CoreBluetooth). The iOS simulator has no Bluetooth, so there `SocketLink`
-// reaches the ring through the Mac (`ring.sh serve`), running the same request, auth and sync code.
+// one is `RingLink` (CoreBluetooth); the tests use a scripted one.
 // Callers block a worker thread on a condition (never the main thread).
 import Foundation
 
@@ -11,10 +10,6 @@ public class FrameLink: NSObject {
     var frames: [[UInt8]] = []
     var expectingDisconnect = false
     let log: (String) -> Void
-    /// Off during sync: history frames are bulky and not useful in the log.
-    public var logFrames = false
-    /// Called when the ring disconnects on its own (not after `disconnect()`).
-    public var onUnexpectedDisconnect: (() -> Void)?
 
     init(log: @escaping (String) -> Void) { self.log = log }
 
@@ -68,7 +63,6 @@ public class FrameLink: NSObject {
         while Date() < end && keepGoing() {
             while idx < frames.count {
                 let f = frames[idx]; idx += 1
-                if logFrames { log("← \(hex(f))") }
                 cond.unlock(); onFrame(f); cond.lock()
             }
             if linkLost || cancelled { return }
@@ -80,14 +74,12 @@ public class FrameLink: NSObject {
     public func request(_ bytes: [UInt8], _ label: String, secret: Bool = false, quiet: Double = 1.5,
                         terminal: (Packet) -> Bool) throws -> [Packet] {
         signal { frames.removeAll() }
-        if logFrames { log("→ \(label): " + (secret ? "[\(bytes.count) bytes, hidden]" : hex(bytes))) }
         try transmit(bytes)
         var got: [Packet] = [], idx = 0, lastFrame = Date()
         cond.lock(); defer { cond.unlock() }
         while true {
             while idx < frames.count {
                 let f = frames[idx]; idx += 1; lastFrame = Date()
-                if logFrames { log("← \(hex(f))") }
                 let ps = Packet.parseMany(f)
                 got += ps
                 if ps.contains(where: terminal) { return got }

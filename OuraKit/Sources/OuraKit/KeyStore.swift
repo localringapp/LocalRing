@@ -99,16 +99,4 @@ public enum KeyStore {
         try replace(with: key)
         return key
     }
-
-    #if os(macOS)
-    /// Read a key file (32 hex characters, as the Mac tool writes it), store it, and delete the file.
-    @discardableResult
-    public static func importFile(at url: URL) throws -> String {
-        let text = try String(contentsOf: url, encoding: .utf8)
-        guard let key = fromHex(text), key.count == 16 else { throw OuraError("the key file is not 32 hex characters") }
-        try replace(with: key)
-        try FileManager.default.removeItem(at: url)
-        return fingerprint(key)
-    }
-    #endif
 }

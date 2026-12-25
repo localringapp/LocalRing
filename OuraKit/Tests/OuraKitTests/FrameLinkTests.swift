@@ -1,5 +1,4 @@
-// FrameLink's request and wait loops (shared by the Bluetooth and simulator links), against a
-// link that answers each write from a list.
+// FrameLink's request and wait loops, against a link that answers each write from a list.
 import XCTest
 @testable import OuraKit
 

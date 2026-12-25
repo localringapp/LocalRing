@@ -11,7 +11,6 @@ struct Entry: TimelineEntry {
     let snapshot: WidgetSnapshot?
     var summary: DaySummary { snapshot?.summary(at: date) ?? .empty(Calendar.current.startOfDay(for: date)) }
     var stale: Bool { snapshot?.isStale(at: date) ?? true }
-    var goal: Int { snapshot?.stepGoal ?? 8000 }
     /// Settings in the app can hide items, some only until noon.
     func shows(_ item: TodayItem) -> Bool { snapshot?.visibility?.shows(item, at: date) ?? true }
     /// The last 24 hours for the dial, leaving out what the app's settings hide.

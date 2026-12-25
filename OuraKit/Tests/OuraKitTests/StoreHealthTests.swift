@@ -20,10 +20,9 @@ final class StoreHealthTests: XCTestCase {
         try store.saveDevice(serial: "S2", hardware: "hw", firmware: "fw")
         store.checkpoint()
         XCTAssertEqual(try store.eventCount(), 0)
-        #if os(macOS)
-        XCTAssertEqual(store.fileSizes.writeAhead, 0) // emptied by the checkpoint
-        XCTAssertGreaterThan(store.fileSizes.database, 0)
-        #endif
+        func size(_ path: String) throws -> Int { try XCTUnwrap(FileManager.default.attributesOfItem(atPath: path)[.size] as? Int) }
+        XCTAssertEqual(try size(url.path + "-wal"), 0) // emptied by the checkpoint
+        XCTAssertGreaterThan(try size(url.path), 0)
     }
 
     func testErrorsCarryTheExactCode() throws {
@@ -46,9 +45,9 @@ final class StoreHealthTests: XCTestCase {
         try store.saveDevice(serial: "S2", hardware: "hw", firmware: "fw")
     }
 
-    func testExportsSurviveReadsFromAnotherThread() throws {
-        // The screen reads the store while the worker exports. An unfinished read used to make
-        // SQLite refuse to let go of the export file, and every export after that failed.
+    func testMergesSurviveReadsFromAnotherThread() throws {
+        // The screen reads the store while the worker merges. An unfinished read used to make
+        // SQLite refuse to let go of the other file, and every merge after that failed.
         let url = tempURL()
         defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
         let store = try Store(url: url)
@@ -58,15 +57,20 @@ final class StoreHealthTests: XCTestCase {
             while stop.wait(timeout: .now()) == .timedOut { _ = try? store.eventTagCounts(); _ = try? store.eventCount() }
             done.signal()
         }
-        let out = url.deletingLastPathComponent().appendingPathComponent("export.db")
-        for _ in 0..<200 {
-            try store.exportEvents(capturedFrom: 0, to: .max / 2000, into: out)
-            try? FileManager.default.removeItem(at: out)
-            try store.exportPhoneTables(since: 0, into: out)
-            try? FileManager.default.removeItem(at: out)
+        defer { stop.signal(); done.wait() }
+        for i in 0..<200 {
+            // A new file each time, deleted right after.
+            let other = url.deletingLastPathComponent().appendingPathComponent("other.db")
+            try autoreleasepool {
+                let source = try Store(url: other)
+                try source.saveRoute([RoutePoint(t: Date(timeIntervalSince1970: Double(i)), lat: 0, lon: 0, speed: nil, accuracy: nil)])
+                source.checkpoint()
+            }
+            try store.merge(from: other)
+            for ext in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: other.path + ext) }
             try store.check()
         }
-        stop.signal(); done.wait()
+        XCTAssertEqual(try store.route(from: Date(timeIntervalSince1970: 0), to: Date(timeIntervalSince1970: 200)).count, 200)
     }
 
     func testASyncGetsItsOwnRowWhileAnotherThreadWrites() throws {
@@ -124,32 +128,27 @@ final class StoreHealthTests: XCTestCase {
         XCTAssertEqual(try store.cursor(serial: "S"), .max, "past the ring's clock, so the next sync starts from zero")
     }
 
-    func testAMergeSaysWhichDaysItAddedTo() throws {
-        // History merged from the Mac is older than the phone's own events. The export needs to know
-        // how far back the new events go, or the day files for those days are never written.
+    func testTheNewestEventIDMovesWithAMerge() throws {
+        // History merged from the Mac is older than the phone's own events, but its rows are still
+        // numbered after them. The screen drops its cached nights when this number changes.
         let url = tempURL()
         let dir = url.deletingLastPathComponent()
         defer { try? FileManager.default.removeItem(at: dir) }
         let phone = try Store(url: url)
         XCTAssertEqual(try phone.lastEventID(), 0)
-        XCTAssertNil(try phone.earliestCapture(afterEventID: 0))
         let own = try phone.beginSync(serial: "S", cursor: 0, anchorUnix: 2_000_000, anchorTicks: 50, utcOffsetMin: 0)
         let body = SyntheticEvents.temperature
         _ = try phone.insert([RingEvent(Packet(tag: 0x46, payload: le(40) + body))], serial: "S", syncID: own, next: 41)
-        let newest = try phone.lastEventID()
-        XCTAssertEqual(newest, 1)
-        XCTAssertNil(try phone.earliestCapture(afterEventID: newest), "nothing was added after it")
+        XCTAssertEqual(try phone.lastEventID(), 1)
 
-        // The Mac's history, fetched long before (captured_unix is set by hand: insert stamps "now").
+        // The Mac's history, fetched long before.
         let macURL = dir.appendingPathComponent("mac.db")
         let mac = try Store(url: macURL)
         let old = try mac.beginSync(serial: "S", cursor: 0, anchorUnix: 1_000_000, anchorTicks: 900, utcOffsetMin: 0)
         _ = try mac.insert((1...3).map { RingEvent(Packet(tag: 0x46, payload: le(UInt32($0) * 100) + body)) }, serial: "S", syncID: old, next: 301)
-        try tamper(macURL, "UPDATE events SET captured_unix = 1000000 + id * 86400")
         mac.checkpoint()
 
         XCTAssertEqual(try phone.merge(from: macURL), 3)
-        XCTAssertEqual(try phone.earliestCapture(afterEventID: newest), 1_086_400, "the oldest day the merge touched")
         XCTAssertEqual(try phone.lastEventID(), 4)
     }
 

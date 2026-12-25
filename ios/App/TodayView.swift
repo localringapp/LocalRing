@@ -40,10 +40,10 @@ struct TodayView: View {
                                 noon { hero(at: $0, dial: side, beside: beside, jump: jump) }
                             }
                         } page: {
-                            page(sections: true, hero: false, jump: jump)
+                            page(hero: false, jump: jump)
                         }
                     } else {
-                        page(sections: true, hero: true, jump: jump).displayColumn()
+                        page(hero: true, jump: jump).displayColumn()
                     }
                 }
                 .shotScroll(proxy)
@@ -69,7 +69,7 @@ struct TodayView: View {
 
     /// The scrolling sheet: on an iPhone (and the Duo's outer display) the whole of Today; on a
     /// large display, the page beside the dial.
-    private func page(sections: Bool, hero showsHero: Bool, jump: @escaping (String) -> Void) -> some View {
+    private func page(hero showsHero: Bool, jump: @escaping (String) -> Void) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let err = model.lastError {

@@ -113,8 +113,8 @@ public final class Store {
     }
 
     /// Let go of the attached database "x". If SQLite refuses (it does while any statement on this
-    /// connection is unfinished), a new connection is the only way to drop it: left attached, its
-    /// file is then deleted underneath it and every later export fails.
+    /// connection is unfinished), a new connection is the only way to drop it: left attached,
+    /// it makes every later merge fail.
     private func detach() {
         if (try? exec("DETACH DATABASE x")) == nil { try? reopen() }
     }
@@ -126,16 +126,7 @@ public final class Store {
         sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_TRUNCATE, nil, nil)
     }
 
-    #if os(macOS)
-    /// The Mac test suite checks how much a checkpoint reclaimed.
-    public var fileSizes: (database: Int64, writeAhead: Int64) {
-        func size(_ path: String) -> Int64 { ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0 }
-        return (size(url.path), size(url.path + "-wal"))
-    }
-
-    #endif
-
-    /// The tables, without the journal mode (exports use the default, not WAL).
+    /// The tables, without the journal mode.
     static let schema = """
         CREATE TABLE IF NOT EXISTS device (serial TEXT PRIMARY KEY, hardware_id TEXT, firmware TEXT,
             updated_unix INTEGER NOT NULL);
@@ -174,9 +165,8 @@ public final class Store {
             speed REAL, accuracy REAL);
         """
 
-    /// The phone-side tables and the column each is dated by (exports copy a day's rows of each).
-    static let phoneTables = [("phone_motion", "start_ms"), ("health_samples", "start_ms"),
-                              ("workouts", "start_ms"), ("route", "t_ms")]
+    /// The phone-side tables (a merge copies each one the other file has).
+    static let phoneTables = ["phone_motion", "health_samples", "workouts", "route"]
 
     deinit { sqlite3_close_v2(db) }
 
@@ -742,8 +732,8 @@ public final class Store {
         return r
     }
 
-    /// The newest event's row id (0 when there are none). With `earliestCapture(afterEventID:)` it
-    /// tells which days a merge added to.
+    /// The newest event's row id (0 when there are none). It grows with every event
+    /// added, by a sync or a merge.
     public func lastEventID() throws -> Int64 {
         var id: Int64 = 0
         try run("SELECT COALESCE(MAX(id), 0) FROM events", []) { id = sqlite3_column_int64($0, 0) }
@@ -751,62 +741,6 @@ public final class Store {
     }
 
     #if os(macOS)
-    /// When the oldest event added after row `id` was fetched (Unix seconds), if any were added.
-    /// Merged history is older than this store's own events, so the day files already written
-    /// for those days are missing it.
-    public func earliestCapture(afterEventID id: Int64) throws -> Int64? {
-        var t: Int64?
-        try run("SELECT MIN(captured_unix) FROM events WHERE id > ?", [id]) {
-            if sqlite3_column_type($0, 0) != SQLITE_NULL { t = sqlite3_column_int64($0, 0) }
-        }
-        return t
-    }
-
-    /// Copy the events fetched in [from, to) (Unix seconds), with every sync, device and cursor row,
-    /// into a new database at `url`: this schema, no samples (they rebuild from events), and not WAL,
-    /// so the one file is complete and safe to send through iCloud Drive. Returns the event count.
-    @discardableResult
-    public func exportEvents(capturedFrom from: Int64, to: Int64, into url: URL) throws -> Int {
-        try? FileManager.default.removeItem(at: url)
-        gate.lock(); defer { gate.unlock() } // the attached file is this call's alone, start to end
-        try run("ATTACH DATABASE ? AS x", [url.path])
-        defer { detach() }
-        try exec(Self.schema.replacingOccurrences(of: "IF NOT EXISTS ", with: "IF NOT EXISTS x."))
-        var n = 0
-        try transaction {
-            try exec("""
-                INSERT INTO x.device SELECT * FROM device; INSERT INTO x.sync_state SELECT * FROM sync_state;
-                INSERT INTO x.syncs SELECT * FROM syncs;
-                """)
-            try run("INSERT INTO x.events SELECT * FROM events WHERE captured_unix >= ? AND captured_unix < ?", [from, to])
-            for (table, col) in Self.phoneTables {
-                try run("INSERT INTO x.\(table) SELECT * FROM \(table) WHERE \(col) >= ? AND \(col) < ?", [from * 1000, to * 1000])
-            }
-            try run("SELECT COUNT(*) FROM x.events", []) { n = Int(sqlite3_column_int64($0, 0)) }
-        }
-        return n
-    }
-
-    /// Copy the phone-side tables (motion, Health, workouts, GPS) from `from` on (Unix seconds) into
-    /// a new database at `url`, this schema and no events: what the Mac needs to check the
-    /// calibration. The day files miss Health samples read after their day was written. Returns the row count.
-    @discardableResult
-    public func exportPhoneTables(since from: Int64, into url: URL) throws -> Int {
-        try? FileManager.default.removeItem(at: url)
-        gate.lock(); defer { gate.unlock() } // the attached file is this call's alone, start to end
-        try run("ATTACH DATABASE ? AS x", [url.path])
-        defer { detach() }
-        try exec(Self.schema.replacingOccurrences(of: "IF NOT EXISTS ", with: "IF NOT EXISTS x."))
-        var n = 0
-        try transaction {
-            for (table, col) in Self.phoneTables {
-                try run("INSERT INTO x.\(table) SELECT * FROM \(table) WHERE \(col) >= ?", [from * 1000])
-                try run("SELECT COUNT(*) FROM x.\(table)", []) { n += Int(sqlite3_column_int64($0, 0)) }
-            }
-        }
-        return n
-    }
-
     /// Merge another database with this schema into this one (the Mac's history, say): its sync
     /// rows are matched on (serial, started_unix) or added, its events are added under the matching
     /// sync and skipped if already here. Never replaces anything, and this store's own sync cursor
@@ -834,8 +768,8 @@ public final class Store {
                     JOIN syncmap m ON m.old = e.sync_id ORDER BY e.id;
                 INSERT OR IGNORE INTO device SELECT * FROM x.device;
                 """)
-            // Files from the Mac (push-history.sh) predate the phone tables.
-            for (table, _) in Self.phoneTables {
+            // Files from the Mac predate the phone tables.
+            for table in Self.phoneTables {
                 var present = false
                 try run("SELECT 1 FROM x.sqlite_master WHERE type = 'table' AND name = ?", [table]) { _ in present = true }
                 if present { try exec("INSERT OR IGNORE INTO \(table) SELECT * FROM x.\(table)") }

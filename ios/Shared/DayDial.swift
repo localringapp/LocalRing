@@ -118,12 +118,6 @@ struct DayDial<Center: View>: View {
     }
 }
 
-extension DayDial where Center == EmptyView {
-    init(data: DayDialData, detail: DayDialDetail = .full, ink: DayDialInk = .theme) {
-        self.init(data: data, detail: detail, ink: ink) { EmptyView() }
-    }
-}
-
 /// The drawing itself. `reveal` runs 0 to 1: a sweep from bedtime round to now.
 private struct DayDialFace: View, Animatable {
     var data: DayDialData
@@ -160,7 +154,7 @@ private struct DayDialFace: View, Animatable {
             }
 
             // Where each layer sits, as shares of the radius.
-            let barBase = R * (full ? 0.74 : detail == .compact ? 0.74 : 0.74)
+            let barBase = R * 0.74
             let barMax = R * (full ? 0.19 : detail == .compact ? 0.24 : 0.26)
             let sleepR = R * (full ? 0.64 : detail == .compact ? 0.60 : 0.56)
             let sleepW = R * (full ? 0.075 : detail == .compact ? 0.11 : 0.14)

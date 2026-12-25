@@ -8,12 +8,6 @@ enum Format {
         return v.formatted(.number.precision(.fractionLength(decimals)))
     }
 
-    static func minutes(_ m: Metric) -> String {
-        guard let v = m.value, v.isFinite else { return "–" }
-        let mins = Int(v.rounded())
-        return "\(mins / 60)h \(mins % 60)m"
-    }
-
     /// Temperature in the user's units (°F where the region uses them). The ring reports °C.
     static func temperature(_ m: Metric) -> (metric: Metric, unit: String) {
         guard Locale.current.measurementSystem == .us else { return (m, "°C") }

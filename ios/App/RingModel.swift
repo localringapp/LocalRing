@@ -684,13 +684,13 @@ final class RingModel: ObservableObject {
 
     /// Why a sync runs: the app asked (open, pull, a button), the armed connection found the ring
     /// nearby, or iOS ran a background task (refresh, or the overnight processing one).
-    enum SyncOrigin: String { case app = "asked for", ringNearby = "ring nearby", backgroundRefresh = "background refresh", processing = "overnight task" }
+    enum SyncOrigin { case app, ringNearby, backgroundRefresh, processing }
 
     /// Sync now unless paused or already busy. A background wake's run is cut short to fit it.
     func sync(_ origin: SyncOrigin = .app, completion: ((Bool) -> Void)? = nil) {
         // Before anything can turn the ring's sync away (Bluetooth down, busy, paused, no key):
         // every attempt also reads Apple Health, at once and alongside the ring.
-        readHealthAlongside(origin)
+        readHealthAlongside()
         if !storageReady { openStore() }
         guard busy == nil, let store, let ringID, !isPaused else { completion?(false); return }
         if link == nil, !migrationDue, hasKey { makeLink() }
@@ -768,7 +768,7 @@ final class RingModel: ObservableObject {
     #endif
 
     /// Start the independent Health refresh even when Bluetooth is unavailable.
-    private func readHealthAlongside(_ origin: SyncOrigin) {
+    private func readHealthAlongside() {
         guard healthConnected else { return }
         Task { @MainActor in
             let keepAlive = BackgroundWork("Health with sync")

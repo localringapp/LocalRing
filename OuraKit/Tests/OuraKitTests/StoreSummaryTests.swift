@@ -81,23 +81,15 @@ final class StoreSummaryTests: XCTestCase {
         let noWeight = try SummaryBuilder(store: store, calendar: cal).summary(for: noon)
         XCTAssertEqual(noWeight.activeCalories.status, .pending)
 
-        // A day's export is a complete store of its own: decoding it gives the same samples.
         let range = try XCTUnwrap(try store.capturedRange())
-        let file = dir.appendingPathComponent("export.db")
-        XCTAssertEqual(try store.exportEvents(capturedFrom: range.first, to: range.last + 1, into: file), 5)
-        XCTAssertEqual(try store.exportEvents(capturedFrom: range.last + 1, to: range.last + 86_400,
-                                              into: dir.appendingPathComponent("empty.db")), 0)
-        let copy = try Store(url: file)
-        XCTAssertEqual(try copy.eventCount(), 5)
-        XCTAssertEqual(try copy.decode()[Kind.ibiGreen], 16)
-        XCTAssertEqual(try store.exportEvents(capturedFrom: range.first, to: range.last + 1, into: file), 5, "overwrites")
+        XCTAssertLessThanOrEqual(range.first, range.last)
 
-        // Merging it into a store with history of its own (a phone after a reset) adds, never replaces.
+        // Merging this store into one with history of its own (a phone after a reset) adds, never replaces.
         let phone = try Store(url: dir.appendingPathComponent("local.db"))
         let own = try phone.beginSync(serial: "S", cursor: 0, anchorUnix: anchorUnix + 86_400, anchorTicks: 50, utcOffsetMin: -240)
         _ = try phone.insert([ev(0x46, 40, hex(SyntheticEvents.temperature))], serial: "S", syncID: own, next: 41)
-        XCTAssertEqual(try phone.merge(from: file), 5)
-        XCTAssertEqual(try phone.merge(from: file), 0, "a second drop adds nothing")
+        XCTAssertEqual(try phone.merge(from: store.url), 5)
+        XCTAssertEqual(try phone.merge(from: store.url), 0, "a second merge adds nothing")
         XCTAssertEqual(try phone.eventCount(), 6)
         XCTAssertEqual(try phone.cursor(serial: "S"), 41, "the phone keeps its own cursor")
         XCTAssertEqual(try phone.decode()[Kind.ibiGreen], 16)

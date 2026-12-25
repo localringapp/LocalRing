@@ -11,7 +11,8 @@ final class PairingTests: XCTestCase {
             ("connect failed: synthetic device", .notFound), ("ring disconnected", .interrupted),
             ("Keychain save failed", .keychain), ("database error: synthetic path", .storage),
             ("ring has no Oura service", .unsupported), ("choose your ring again", .wrongRing),
-            ("cursor saved", .incomplete), ("unknown synthetic device detail", .unknown)
+            ("the ring has 512 bytes of history left but sent no new events", .incomplete), ("sync again to resume", .incomplete),
+            ("the ring did not answer the clock with its own time", .interrupted), ("unknown synthetic device detail", .unknown)
         ]
         for (message, issue) in cases {
             XCTAssertEqual(RingIssue(message), issue)

@@ -460,7 +460,6 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
         if unexpected && wasUp {
             note(.dropped, ConnectionNote.code(error))
             log("The ring disconnected\(error.map { ": \($0.localizedDescription)" } ?? "").")
-            onUnexpectedDisconnect?()
         }
         signal { expectingDisconnect = false }
         // `arm` came before the disconnect finished, or a held link dropped: leave the request now.

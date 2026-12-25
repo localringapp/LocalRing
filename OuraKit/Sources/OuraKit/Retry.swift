@@ -2,7 +2,7 @@
 // are gone a second later (the ring busy advertising, a request still being withdrawn, a dropped
 // link), so a sync the user asked for gets a few attempts before it reports an error. Some
 // failures won't fix themselves (the ring refused the key, Bluetooth is off or not allowed, the
-// ring forgot this phone's pairing) and are reported straight away.
+// ring forgot this phone's pairing, the phone's storage is full) and are reported straight away.
 import CoreBluetooth
 import Foundation
 
@@ -12,9 +12,8 @@ public enum Retry {
         if let cb = error as? CBError, cb.code == .peerRemovedPairingInformation { return false }
         let text = error.localizedDescription.lowercased()
         let final = ["auth refused", "bluetooth permission is off", "bluetooth is unavailable",
-                     "no ring key", "ring refused the key", "peer removed pairing",
-                     "out of storage", "database can't be written", "ring key is not 16 bytes",
-                     "connection cancelled"]
+                     "ring refused the key", "peer removed pairing", "ring key is not 16 bytes",
+                     "connection cancelled", "database or disk is full"]
         return !final.contains { text.contains($0) }
     }
 

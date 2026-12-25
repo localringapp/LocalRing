@@ -1,6 +1,7 @@
 // Retrying a ring connection: which failures are tried again, how many times, and not past the
 // time a background wake has.
 import CoreBluetooth
+import SQLite3
 import XCTest
 @testable import OuraKit
 
@@ -18,6 +19,8 @@ final class RetryTests: XCTestCase {
         XCTAssertFalse(Retry.worthRetrying(OuraError("the ring key is not 16 bytes")))
         // A cancelled connection stops immediately (for example when the user starts fresh pairing).
         XCTAssertFalse(Retry.worthRetrying(OuraError("connection cancelled")))
+        // SQLite's own words for a full phone, as Store reports them.
+        XCTAssertFalse(Retry.worthRetrying(OuraError("sqlite step failed: \(String(cString: sqlite3_errstr(SQLITE_FULL)))")))
     }
 
     func testTriesAgainUntilItWorks() throws {

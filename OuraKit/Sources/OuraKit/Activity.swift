@@ -136,28 +136,6 @@ public struct Ride: Codable, Equatable, Identifiable {
     public var minutes: Double { end.timeIntervalSince(start) / 60 }
 }
 
-/// Which rides go to Apple Health, and when. Apart from HealthKit so it can be tested.
-public enum RideLog {
-    /// A ride is saved once it has been over this long: the phone's motion history runs a few minutes behind.
-    public static let settle: TimeInterval = 600
-
-    /// The rides to save now, out of those found in a window that starts at `windowStart`: over
-    /// for 10 minutes, not saved before (`saved` holds saved rides' start times, Unix seconds),
-    /// and whole. A ride that begins exactly where the window does was cut by it: it began
-    /// earlier, and was saved whole while the window still held all of it. Saving the cut piece as
-    /// well put a second, overlapping workout in Health the day after any ride that ran past midnight.
-    public static func due(_ rides: [Ride], windowStart: Date, now: Date, saved: Set<Double>) -> [Ride] {
-        rides.filter {
-            $0.end < now.addingTimeInterval(-settle) && $0.start > windowStart && !saved.contains($0.start.timeIntervalSince1970)
-        }
-    }
-
-    /// The saved start times worth keeping: nothing from more than a day before the window can come up again.
-    public static func pruned(_ saved: Set<Double>, windowStart: Date) -> Set<Double> {
-        saved.filter { $0 >= windowStart.timeIntervalSince1970 - 86_400 }
-    }
-}
-
 /// How the ring compares with the Apple Watch (and the iPhone) over the same time.
 public struct Calibration: Codable, Equatable {
     public struct Fit: Codable, Equatable {
@@ -296,7 +274,6 @@ public struct ActivityDay: Equatable {
     public var hasData: Bool { !minutes.isEmpty }
     /// Active plus resting.
     public var totalKcal: Double? { kcal.flatMap { k in restingKcal.map { k + $0 } } }
-    public var noRingMinutes: Bool { !minutes.contains { $0.source == .ring || $0.energySource == .ring } }
 }
 
 /// Where a moment sits on the 24-hour dial: turns from the midnight that starts `day` (0.25 =

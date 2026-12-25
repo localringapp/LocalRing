@@ -144,28 +144,6 @@ final class KeyStoreTests: XCTestCase {
         XCTAssertEqual(KeyStore.previous(), [key(4), key(3), key(2)], "the key it left is first, the one in use is not repeated")
     }
 
-    #if os(macOS)
-    func testAKeyFileNeverThrowsAwayTheKeyThatWasHere() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        try KeyStore.save(key(1)) // the key this phone made for the ring
-
-        let bad = dir.appendingPathComponent("bad.key")
-        try "not a key".write(to: bad, atomically: true, encoding: .utf8)
-        XCTAssertThrowsError(try KeyStore.importFile(at: bad))
-        XCTAssertEqual(KeyStore.load(), key(1))
-        XCTAssertTrue(FileManager.default.fileExists(atPath: bad.path), "a file that wasn't taken in is left alone")
-
-        let good = dir.appendingPathComponent("ring.key")
-        try (hex(key(7)) + "\n").write(to: good, atomically: true, encoding: .utf8)
-        XCTAssertEqual(try KeyStore.importFile(at: good), fingerprint(key(7)))
-        XCTAssertEqual(KeyStore.load(), key(7))
-        XCTAssertEqual(KeyStore.previous(), [key(1)], "the phone's own key is set aside, not overwritten")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: good.path), "the key file is deleted once stored")
-    }
-
-    #endif
     func testCreateMakesAKeyAndKeepsIt() throws {
         let made = try KeyStore.create()
         XCTAssertEqual(made.count, 16)

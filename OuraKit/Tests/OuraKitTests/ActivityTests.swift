@@ -248,7 +248,6 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(d.minutes.filter { $0.source == .phone }.count, 25)
         XCTAssertTrue(d.minutes.filter { $0.source == .phone }.allSatisfy { $0.kcal == nil }, "the phone gives no calories")
         XCTAssertTrue(d.ringWorn)
-        XCTAssertFalse(d.noRingMinutes)
     }
 
     func testRestingTotalDistanceAndActiveMinutes() throws {
@@ -451,40 +450,23 @@ final class ActivityTests: XCTestCase {
                                MotionSpan(start: at(10), end: at(40), kind: .cycling, confidence: 1)])
     }
 
-    func testPhoneTablesTravelInExportsAndMerge() throws {
+    func testPhoneTablesTravelInAMerge() throws {
         try ring(0, 5, steps: { _ in 1 }, met: { _ in 1 })
         try motion([(1, .walking, 2)])
         try store.saveHealth([watch(HealthKind.kcal, 1, 2, 3)])
         try store.saveWorkouts([Workout(uuid: "w", source: HealthSource.watch, activity: "Strength training",
                                         start: at(1), end: at(3), kcal: 40, distanceM: nil)])
         try store.saveRoute([RoutePoint(t: at(2), lat: 1, lon: 2, speed: nil, accuracy: nil)])
-        let file = dir.appendingPathComponent("day.db")
-        let now = Int64(Date().timeIntervalSince1970)
-        // The test's data is dated 2026-10-22; export a window around it and the capture time.
-        try store.exportEvents(capturedFrom: Int64(at(0).timeIntervalSince1970), to: now + 60, into: file)
         let copy = try Store(url: dir.appendingPathComponent("copy.db"))
-        try copy.merge(from: file)
+        try copy.merge(from: store.url)
         XCTAssertEqual(try copy.motionSpans(from: at(0), to: at(5), now: at(5)).count, 1)
         XCTAssertEqual(try copy.healthSamples(HealthKind.kcal, from: at(0), to: at(5)).count, 1)
         XCTAssertEqual(try copy.workouts(from: at(0), to: at(5)).map(\.kcal), [40])
         XCTAssertEqual(try copy.route(from: at(0), to: at(5)).count, 1)
 
         // A Mac history file has none of these tables; merging it still works.
-        let mac = dir.appendingPathComponent("mac.db")
-        try store.exportEvents(capturedFrom: 0, to: now + 60, into: mac)
-        XCTAssertEqual(try copy.merge(from: try stripped(mac)), 0, "same events again; no error over the missing tables")
-    }
-
-    func testPhoneTablesExportAloneFromACutoff() throws {
-        try ring(0, 5, steps: { _ in 1 }, met: { _ in 1 })
-        try store.saveHealth([watch(HealthKind.kcal, 1, 2, 3), watch(HealthKind.steps, 3, 4, 50)])
-        try motion([(1, .walking, 2)])
-        let file = dir.appendingPathComponent("activity.db")
-        XCTAssertEqual(try store.exportPhoneTables(since: Int64(at(2).timeIntervalSince1970), into: file), 1,
-                       "only the Health sample from minute 3 on; motion at minute 1 is before the cutoff")
-        let copy = try Store(url: dir.appendingPathComponent("copy.db"))
-        XCTAssertEqual(try copy.merge(from: file), 0, "no events, and none needed")
-        XCTAssertEqual(try copy.healthSamples(HealthKind.steps, from: at(0), to: at(5)).map(\.value), [50])
+        store.checkpoint() // so the one file holds everything
+        XCTAssertEqual(try copy.merge(from: try stripped(store.url)), 0, "same events again; no error over the missing tables")
     }
 
     /// A copy of `url` with the phone tables dropped (ring-only archive).
@@ -493,7 +475,7 @@ final class ActivityTests: XCTestCase {
         try FileManager.default.copyItem(at: url, to: out)
         var db: OpaquePointer?
         sqlite3_open(out.path, &db)
-        for (t, _) in Store.phoneTables { sqlite3_exec(db, "DROP TABLE \(t)", nil, nil, nil) }
+        for t in Store.phoneTables { sqlite3_exec(db, "DROP TABLE \(t)", nil, nil, nil) }
         sqlite3_close(db)
         return out
     }
@@ -513,24 +495,5 @@ final class ActivityTests: XCTestCase {
         let flat = try XCTUnwrap(Calibrator.fitLine([(100, 50), (200, 50)]))
         XCTAssertEqual(flat.r, 0)
         XCTAssertTrue(flat.scale.isFinite)
-    }
-
-    func testRidesGoToHealthOnceAndWhole() {
-        func ride(_ from: Double, _ to: Double) -> Ride {
-            Ride(start: at(from), end: at(to), guessed: false, kcal: nil, stepsNotCounted: 0, distanceM: nil, avgSpeed: nil, maxSpeed: nil)
-        }
-        // The window starts at minute 0 and it is now minute 600.
-        let cut = ride(0, 25)        // began before the window, which cut it: saved whole the day before
-        let whole = ride(30, 60)
-        let done = ride(100, 130)    // already in Health
-        let fresh = ride(580, 595)   // ended 5 minutes ago: the motion history may not be all in
-        let saved: Set<Double> = [done.start.timeIntervalSince1970]
-        XCTAssertEqual(RideLog.due([cut, whole, done, fresh], windowStart: at(0), now: at(600), saved: saved), [whole])
-        XCTAssertEqual(RideLog.due([fresh], windowStart: at(0), now: at(604), saved: []), [])
-        XCTAssertEqual(RideLog.due([fresh], windowStart: at(0), now: at(606), saved: []), [fresh])
-
-        // The list of saved rides keeps the last days only.
-        let old = at(-3 * 1440).timeIntervalSince1970, recent = at(-600).timeIntervalSince1970
-        XCTAssertEqual(RideLog.pruned([old, recent], windowStart: at(0)), [recent])
     }
 }
