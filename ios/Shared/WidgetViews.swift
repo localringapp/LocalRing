@@ -344,9 +344,14 @@ struct ActivityWidgetView: View {
             case .accessoryCircular: ActivityCircularView(entry: entry).containerBackground(.clear, for: .widget)
             case .accessoryRectangular: ActivityRectangularView(entry: entry).containerBackground(.clear, for: .widget)
             case .accessoryInline:
-                let kcal = calories(entry.summary)
-                Text("\(entry.stale ? "⏱ " : "")\(kcal.value) \(kcal.label) · \(num(entry.summary.steps)) steps")
-                    .containerBackground(.clear, for: .widget)
+                // One short line beside the date: "active kcal" cut the steps off on the Duo.
+                let start = "\(entry.stale ? "⏱ " : "")\(calories(entry.summary).value)", steps = num(entry.summary.steps)
+                ViewThatFits(in: .horizontal) {
+                    Text("\(start) kcal · \(steps) steps")
+                    Text("\(start) cal · \(steps) steps")
+                    Text("\(start) · \(steps) steps")
+                }
+                .containerBackground(.clear, for: .widget)
             default: ActivitySmallView(entry: entry)
             }
         }

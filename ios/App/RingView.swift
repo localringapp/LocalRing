@@ -551,7 +551,7 @@ struct ConnectionRecordView: View {
             Section {
                 ShareLink(item: model.connectionReport) { Label("Share record", systemImage: "square.and.arrow.up") }
             } footer: {
-                Text("Times, signal strength, ring battery and error codes from recent connections, when the app was open, the app, iOS and ring software versions, and the iPhone settings that affect syncing. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
+                Text("Times, signal strength, ring battery and error codes from recent connections, when the app was open, the app, iOS and ring software versions, and the iPhone settings that affect syncing. What you share also has the ring’s own notes: when it connected, charged, restarted, and was put on or taken off. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
             }
             .panelRows()
             Section {

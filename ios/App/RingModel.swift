@@ -144,6 +144,8 @@ final class RingModel: ObservableObject {
     @Published private(set) var waitingForRing = false
     /// How recent connections went (Ring, Advanced, Connection record).
     @Published private(set) var connectionRecord = ConnectionRecord()
+    /// What the ring itself noted about its connections, for the same report.
+    private var ringLog: [RingLogEntry] = []
     @Published private(set) var ringFirmware: String?
     /// The Trends tab: one point per day, oldest first.
     @Published private(set) var trend: [DayPoint] = []
@@ -323,7 +325,19 @@ final class RingModel: ObservableObject {
             "Last sync: \(lastSync?.formatted(time) ?? "never"), in the background: \(lastBackgroundSync?.formatted(time) ?? "never")",
             "Syncing: \(isPaused ? "paused" : backgroundPaused ? "background stopped" : "on")",
             "Background App Refresh: \(refresh). Low Power Mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")",
-        ])
+        ], ring: ringLog)
+    }
+
+    /// Read on the worker, so a shared report never waits for the store.
+    private func readRingLog() {
+        guard let store else { return }
+        worker.async { [weak self] in
+            guard let log = try? store.ringLog() else { return }
+            Task { @MainActor in
+                guard let self, !self.erasing, self.store === store else { return }
+                self.ringLog = log
+            }
+        }
     }
 
     /// iOS or the person is closing the app. (Swiped away while it sleeps, it isn't told.)
@@ -1145,6 +1159,7 @@ final class RingModel: ObservableObject {
         if !storageReady { openStore() }
         guard storageReady, !needsEraseRetry else { return }
         note(.opened)
+        readRingLog() // before the sync, which can hold the worker for minutes
         if motionEnabled, !MotionHistory.authorized { setMotion(false) }
         if trackRides, !tracker.enabled { tracker.start() }
         refresh()
@@ -1217,6 +1232,7 @@ final class RingModel: ObservableObject {
                 if label == "Syncing" || label == "Connecting" || label == "Pairing" {
                     if ok { self.ringFirmware = (try? self.screenStore?.ringFirmware()) ?? self.ringFirmware }
                     self.note(ok ? .synced : .syncFailed, ok ? battery : failure?.place)
+                    if ok { self.readRingLog() }
                     self.waitingForRing = label == "Syncing" && failure == .notFound
                     if ok { self.lastError = nil } // from an earlier try that the ring didn't answer
                     self.holdIfHardToReach()
@@ -1321,6 +1337,7 @@ final class RingModel: ObservableObject {
         holdAnyway = false
         waitingForRing = false
         connectionRecord = ConnectionRecord()
+        ringLog = []
         ringFirmware = nil
         for name in ["holdConnection", "holdChosen", "askMigrationTries", "delayRefusedBuild", "stayConnected", "trendDays", "readinessExpanded"] {
             UserDefaults.standard.removeObject(forKey: name)

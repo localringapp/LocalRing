@@ -603,6 +603,27 @@ public final class Store {
         return counts
     }
 
+    /// The ring's own notes about its connections, oldest first. Looks only at the newest `rows` events (a few
+    /// days), so it takes no longer as the history grows; not for the main thread.
+    public func ringLog(rows: Int = 200_000, limit: Int = 400) throws -> [RingLogEntry] {
+        var found: [RingLogEntry] = []
+        // `+e.tag` keeps SQLite on the row range; by tag it would read years of debug lines.
+        try run("""
+            SELECT e.tag, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks FROM events e
+            JOIN syncs s ON s.id = e.sync_id WHERE s.anchor_ticks IS NOT NULL
+            AND e.id > (SELECT IFNULL(MAX(id), 0) FROM events) - ? AND +e.tag IN (65, 67, 69, 83, 91, 97)
+            """, [Int64(rows)]) { st in
+            guard let tag = UInt8(exactly: sqlite3_column_int64(st, 0)) else { return }
+            let n = Int(sqlite3_column_bytes(st, 2))
+            let body = n > 0 ? [UInt8](UnsafeRawBufferPointer(start: sqlite3_column_blob(st, 2), count: n)) : []
+            guard let text = RingLogEntry.text(tag: tag, body: body) else { return }
+            let ms = eventTime(ringTicks: sqlite3_column_int64(st, 1), anchorUnix: sqlite3_column_int64(st, 3),
+                               anchorTicks: sqlite3_column_int64(st, 4))
+            found.append(RingLogEntry(date: Self.date(ms), text: text))
+        }
+        return Array(found.sorted { $0.date < $1.date }.suffix(limit))
+    }
+
     /// Decode up to `limit` dated events after row `after` into samples. Returns the last event
     /// row read (nil when there were none), whether or not it gave any samples.
     private func decodeBatch(after: Int64, limit: Int, counts: inout [String: Int]) throws -> Int64? {

@@ -56,6 +56,9 @@ private extension XCUIElement {
     func typeOnPad(_ number: String) {
         let keys = XCUIApplication().keys
         keys[String(number.prefix(1))].settle()
+        // The shared simulator can think a keyboard is plugged in (another project's tests leave it so). iOS then
+        // keeps the pad below the screen, where it can't be tapped, and typing goes straight to the field.
+        guard keys[String(number.prefix(1))].isHittable else { typeText(number); return }
         for digit in number { keys[String(digit)].tap() }
     }
 

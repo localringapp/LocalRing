@@ -413,7 +413,9 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
     public func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData ad: [String: Any], rssi: NSNumber) {
         guard c.isScanning else { return }
         guard selection.accepts(p.identifier) else {
-            if !notedOther, !wide { notedOther = true; note(.otherRingHeard, nil) }
+            // Listening for anything also hears the neighbors' gadgets: there, only Oura's company number counts.
+            let maker = (ad[CBAdvertisementDataManufacturerDataKey] as? Data)?.prefix(2)
+            if !notedOther, !wide || maker == Data([0xb2, 0x02]) { notedOther = true; note(.otherRingHeard, nil) }
             return
         }
         if candidates[p.identifier] == nil { note(wide ? .heardWithoutService : .ringHeard, rssi.intValue) }

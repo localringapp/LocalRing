@@ -162,8 +162,8 @@ public struct ConnectionRecord: Codable, Equatable, Sendable {
         if notes.count > Self.limit { notes.removeFirst(notes.count - Self.limit) }
     }
 
-    /// For sharing: `heading` lines, then the notes, newest first.
-    public func report(heading: [String], timeZone: TimeZone = .current) -> String {
+    /// For sharing: `heading` lines, then the notes, newest first, then what the ring noted itself.
+    public func report(heading: [String], ring: [RingLogEntry] = [], timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = timeZone
@@ -171,6 +171,8 @@ public struct ConnectionRecord: Codable, Equatable, Sendable {
         let lines = notes.reversed().map { n in
             "\(f.string(from: n.first))  \(n.text)" + (n.count > 1 ? " (\(n.count) times, last \(f.string(from: n.last)))" : "")
         }
-        return (heading + [""] + (lines.isEmpty ? ["Nothing recorded yet."] : lines)).joined(separator: "\n")
+        let own = ring.isEmpty ? [] : ["", "The ring’s own log, up to the last sync"]
+            + ring.reversed().map { "\(f.string(from: $0.date))  \($0.text)" }
+        return (heading + [""] + (lines.isEmpty ? ["Nothing recorded yet."] : lines) + own).joined(separator: "\n")
     }
 }
