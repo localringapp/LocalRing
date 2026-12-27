@@ -32,6 +32,12 @@ private extension XCUIElement {
         return exists && isHittable
     }
 
+    /// Scrolled far enough to tap: a tap goes to the middle, and `isHittable` is already true when only a
+    /// sliver shows at the edge of the screen.
+    var isInReach: Bool {
+        isHittable && XCUIApplication().windows.firstMatch.frame.contains(CGPoint(x: frame.midX, y: frame.midY))
+    }
+
     /// Wait until it stops moving: Clear and Done ride up with the keyboard.
     func settle(within seconds: TimeInterval = 5) {
         let end = Date().addingTimeInterval(seconds)
@@ -367,14 +373,14 @@ final class DeviceOnlyUITests: XCTestCase {
             XCTAssertFalse(app.buttons[button].exists)
         }
         let record = app.buttons["Connection record"]
-        for _ in 0..<4 where !record.isHittable { app.swipeUp() }
+        for _ in 0..<4 where !record.isInReach { app.swipeUp() }
         record.tapWhenReady()
         XCTAssertTrue(app.navigationBars["Connection record"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["Share record"].exists)
         capture("Connection record")
         app.buttons["BackButton"].firstMatch.tapWhenReady()
         let move = app.buttons["Move from another iPhone"]
-        for _ in 0..<4 where !move.isHittable { app.swipeDown() }
+        for _ in 0..<4 where !move.isInReach { app.swipeDown() }
         move.tapWhenReady()
         XCTAssertTrue(app.buttons["Scan reply"].waitForExistence(timeout: 15))
         app.buttons["Cancel"].tapWhenReady()
@@ -388,7 +394,7 @@ final class DeviceOnlyUITests: XCTestCase {
         if !privacy.isHittable { app.swipeUp() }
         privacy.tapWhenReady()
         let erase = app.buttons["Erase Local Ring data on this iPhone"]
-        for _ in 0..<7 where !erase.isHittable { app.swipeUp() }
+        for _ in 0..<7 where !erase.isInReach { app.swipeUp() }
         erase.tapWhenReady()
         XCTAssertTrue(app.buttons["Erase data and pairing keys"].waitForExistence(timeout: 5))
         capture("Erase warning")

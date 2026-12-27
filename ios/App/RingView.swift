@@ -153,7 +153,11 @@ struct RingHero: View {
                 if let err = model.lastError ?? (model.ringOutOfReach ? RingIssue.stillLooking : nil) {
                     Text(err).font(.footnote).foregroundStyle(Theme.warning).multilineTextAlignment(.center)
                 }
-                if model.isPaired || model.isSimulator, model.lastError != nil || model.waitingForRing {
+                if let stop = model.recentStop {
+                    Text("Your ring wasn’t running from \(Self.moment(stop.from)) to \(Self.moment(stop.to)), so it has no readings from then.")
+                        .font(.footnote).foregroundStyle(Theme.inkSecondary).multilineTextAlignment(beside ? .leading : .center)
+                }
+                if model.isPaired || model.isSimulator, model.lastError != nil || model.waitingForRing || model.recentStop != nil {
                     ShareLink("Send report", item: model.connectionReport).labelStyle(.titleOnly)
                         .font(.footnote.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
                 }
@@ -166,6 +170,10 @@ struct RingHero: View {
         .sheet(isPresented: $showPairSheet) { PairRingSheet().environmentObject(model) }
     }
 
+    private static func moment(_ date: Date) -> String {
+        date.formatted(.dateTime.month(.abbreviated).day().hour().minute())
+    }
+
     private func status(at now: Date) -> String {
         if model.isSimulator { return "Pairing needs a physical iPhone" }
         if !model.isPaired { return "Not set up on this iPhone yet" }
@@ -173,7 +181,8 @@ struct RingHero: View {
         if model.isPaused { return "Syncing is paused on this iPhone" }
         var lines = ["Synced \(Format.ago(model.lastSync, now: now))"]
         if model.waitingForRing {
-            lines.append("Listening for your ring. It syncs when the ring answers.")
+            lines.append(model.stopsByItself ? "Listening for your ring. It may have stopped running: charging it starts it again."
+                : "Listening for your ring. It syncs when the ring answers.")
         } else if model.backgroundPaused {
             lines.append("Background syncs are off until you open the app")
         } else if model.isPaired && !model.accessorySetUp && !model.isSimulator {
@@ -551,7 +560,7 @@ struct ConnectionRecordView: View {
             Section {
                 ShareLink(item: model.connectionReport) { Label("Share record", systemImage: "square.and.arrow.up") }
             } footer: {
-                Text("Times, signal strength, ring battery and error codes from recent connections, when the app was open, the app, iOS and ring software versions, and the iPhone settings that affect syncing. What you share also has the ring’s own notes: when it connected, charged, restarted, and was put on or taken off. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
+                Text("Times, signal strength, ring battery and error codes from recent connections, when the app was open, the app, iOS and ring software versions, and the iPhone settings that affect syncing. What you share also has the ring’s own notes: when it connected, charged, restarted or wasn’t running, its battery level, and when it was put on or taken off. It has no health readings, keys or serial numbers. It stays on this iPhone unless you share it.")
             }
             .panelRows()
             Section {

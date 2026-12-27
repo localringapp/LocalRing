@@ -133,7 +133,8 @@ public final class Store {
         CREATE TABLE IF NOT EXISTS sync_state (serial TEXT PRIMARY KEY, next_cursor INTEGER NOT NULL,
             last_sync_unix INTEGER NOT NULL);
         -- One row per sync. anchor_unix/anchor_ticks pair the clock we set with the ring's tick
-        -- count at that moment; events are dated with the anchor of the sync that fetched them.
+        -- count at that moment; events are dated with the anchor of the sync that fetched them, less
+        -- any time the ring was off in between (RingClock).
         CREATE TABLE IF NOT EXISTS syncs (id INTEGER PRIMARY KEY AUTOINCREMENT, serial TEXT NOT NULL,
             started_unix INTEGER NOT NULL, anchor_unix INTEGER, anchor_ticks INTEGER, utc_offset_min INTEGER,
             cursor_before INTEGER NOT NULL, cursor_after INTEGER, new_events INTEGER);
@@ -578,11 +579,12 @@ public final class Store {
     @discardableResult
     public func decode(rebuild: Bool = false, batch: Int = Store.decodeBatch) throws -> [String: Int] {
         var counts: [String: Int] = [:]
+        let clock = try ringClock()
         if rebuild {
             try transaction {
                 try exec("DELETE FROM samples")
                 var after: Int64 = 0
-                while let last = try decodeBatch(after: after, limit: batch, counts: &counts) { after = last }
+                while let last = try decodeBatch(after: after, limit: batch, clock: clock, counts: &counts) { after = last }
                 try setMeta(Self.decodedKey, after)
             }
             return counts
@@ -591,7 +593,7 @@ public final class Store {
         var after = start, marked = saved
         while true {
             let last: Int64? = try transaction {
-                guard let last = try decodeBatch(after: after, limit: batch, counts: &counts) else { return nil }
+                guard let last = try decodeBatch(after: after, limit: batch, clock: clock, counts: &counts) else { return nil }
                 try setMeta(Self.decodedKey, last)
                 return last
             }
@@ -603,34 +605,89 @@ public final class Store {
         return counts
     }
 
-    /// The ring's own notes about its connections, oldest first. Looks only at the newest `rows` events (a few
-    /// days), so it takes no longer as the history grows; not for the main thread.
-    public func ringLog(rows: Int = 200_000, limit: Int = 400) throws -> [RingLogEntry] {
-        var found: [RingLogEntry] = []
+    /// How to date this store's events. Reads one row per sync and the few restart records, so not for the
+    /// main thread.
+    func ringClock() throws -> RingClock {
+        var syncs: [RingClock.Sync] = [], restarts: [RingClock.Restart] = []
+        try run("""
+            SELECT id, serial, anchor_unix, anchor_ticks, cursor_after FROM syncs
+            WHERE anchor_unix IS NOT NULL AND anchor_ticks IS NOT NULL ORDER BY serial, anchor_unix, id
+            """, []) { st in
+            syncs.append(.init(id: sqlite3_column_int64(st, 0),
+                               serial: sqlite3_column_text(st, 1).map { String(cString: $0) } ?? "",
+                               unix: sqlite3_column_int64(st, 2), ticks: sqlite3_column_int64(st, 3),
+                               readTo: sqlite3_column_type(st, 4) == SQLITE_NULL ? nil : sqlite3_column_int64(st, 4)))
+        }
+        // 0x42, written just before the restart record: Unix seconds (8 bytes), then the time zone.
+        try run("""
+            SELECT r.sync_id, r.ring_ts, r.body, (SELECT c.body FROM events c WHERE c.tag = 66 AND c.serial = r.serial
+                AND c.ring_ts BETWEEN r.ring_ts - 5 AND r.ring_ts - 1 ORDER BY c.ring_ts DESC, c.id DESC LIMIT 1)
+            FROM events r WHERE r.tag = 65
+            """, []) { st in
+            let own = Self.blob(st, 3)
+            restarts.append(.init(syncID: sqlite3_column_int64(st, 0), ticks: sqlite3_column_int64(st, 1),
+                                  ownUnix: own.count >= 8 && own[4..<8].allSatisfy { $0 == 0 } ? Int64(le32(own, 0)) : nil,
+                                  cause: RestartCause(Self.blob(st, 2))))
+        }
+        return RingClock(syncs: syncs, restarts: restarts)
+    }
+
+    private static func blob(_ st: OpaquePointer, _ column: Int32) -> [UInt8] {
+        let n = Int(sqlite3_column_bytes(st, column))
+        return n > 0 ? [UInt8](UnsafeRawBufferPointer(start: sqlite3_column_blob(st, column), count: n)) : []
+    }
+
+    /// When the ring wasn't running, oldest first. Not for the main thread.
+    public func ringStops() throws -> [RingStop] {
+        try ringClock().stops.map { stop in
+            var stop = stop
+            try run("SELECT value FROM samples WHERE kind = ? AND t_ms <= ? ORDER BY t_ms DESC LIMIT 1",
+                    [Kind.battery, Self.ms(stop.from)]) { stop.batteryBefore = Int(sqlite3_column_double($0, 0)) }
+            return stop
+        }
+    }
+
+    /// The ring's own notes about its connections, charge and restarts, oldest first. Looks only at the newest
+    /// `rows` events (a few days), so it takes no longer as the history grows; not for the main thread.
+    public func ringLog(rows: Int = 200_000, limit: Int = 500) throws -> [RingLogEntry] {
+        let clock = try ringClock()
+        var found: [(entry: RingLogEntry, tag: UInt8, battery: Int?)] = []
         // `+e.tag` keeps SQLite on the row range; by tag it would read years of debug lines.
         try run("""
-            SELECT e.tag, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks FROM events e
+            SELECT e.tag, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks, e.sync_id FROM events e
             JOIN syncs s ON s.id = e.sync_id WHERE s.anchor_ticks IS NOT NULL
             AND e.id > (SELECT IFNULL(MAX(id), 0) FROM events) - ? AND +e.tag IN (65, 67, 69, 83, 91, 97)
             """, [Int64(rows)]) { st in
             guard let tag = UInt8(exactly: sqlite3_column_int64(st, 0)) else { return }
-            let n = Int(sqlite3_column_bytes(st, 2))
-            let body = n > 0 ? [UInt8](UnsafeRawBufferPointer(start: sqlite3_column_blob(st, 2), count: n)) : []
-            guard let text = RingLogEntry.text(tag: tag, body: body) else { return }
-            let ms = eventTime(ringTicks: sqlite3_column_int64(st, 1), anchorUnix: sqlite3_column_int64(st, 3),
-                               anchorTicks: sqlite3_column_int64(st, 4))
-            found.append(RingLogEntry(date: Self.date(ms), text: text))
+            let body = Self.blob(st, 2)
+            let battery = RingLogEntry.battery(tag: tag, body: body)
+            guard var text = battery.map({ "Battery \($0)%" }) ?? RingLogEntry.text(tag: tag, body: body) else { return }
+            let ticks = sqlite3_column_int64(st, 1), sync = sqlite3_column_int64(st, 5)
+            if tag == 0x41, let stop = clock.stop(before: ticks, sync: sync) {
+                text += ", after not running for " + RingStop.text(stop.duration)
+            }
+            let ms = clock.ms(ticks, sync: sync, unix: sqlite3_column_int64(st, 3), anchor: sqlite3_column_int64(st, 4))
+            found.append((RingLogEntry(date: Self.date(ms), text: text), tag, battery))
         }
-        return Array(found.sorted { $0.date < $1.date }.suffix(limit))
+        // The level is noted all day long: only every change of 5% is worth a line, and the first after a restart.
+        var shown: Int?
+        let entries = found.sorted { $0.entry.date < $1.entry.date }.filter { line in
+            if line.tag == 0x41 { shown = nil }
+            guard let level = line.battery else { return true }
+            if let shown, abs(level - shown) < 5 { return false }
+            shown = level
+            return true
+        }
+        return entries.suffix(limit).map(\.entry)
     }
 
     /// Decode up to `limit` dated events after row `after` into samples. Returns the last event
     /// row read (nil when there were none), whether or not it gave any samples.
-    private func decodeBatch(after: Int64, limit: Int, counts: inout [String: Int]) throws -> Int64? {
-        var rows: [(id: Int64, tag: UInt8, ts: Int64, body: [UInt8], unix: Int64, ticks: Int64)] = []
+    private func decodeBatch(after: Int64, limit: Int, clock: RingClock, counts: inout [String: Int]) throws -> Int64? {
+        var rows: [(id: Int64, tag: UInt8, ts: Int64, body: [UInt8], unix: Int64, ticks: Int64, sync: Int64)] = []
         var last: Int64?
         try run("""
-            SELECT e.id, e.tag, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks FROM events e
+            SELECT e.id, e.tag, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks, s.id FROM events e
             JOIN syncs s ON s.id = e.sync_id WHERE s.anchor_ticks IS NOT NULL AND e.id > ? ORDER BY e.id LIMIT ?
             """, [after, Int64(max(limit, 1))]) { st in
             last = sqlite3_column_int64(st, 0)
@@ -639,11 +696,11 @@ public final class Store {
             // A tag that is not a byte can't have come from the ring (a damaged or foreign file): skip it.
             guard let tag = UInt8(exactly: sqlite3_column_int64(st, 1)) else { return }
             rows.append((sqlite3_column_int64(st, 0), tag, sqlite3_column_int64(st, 2),
-                         body, sqlite3_column_int64(st, 4), sqlite3_column_int64(st, 5)))
+                         body, sqlite3_column_int64(st, 4), sqlite3_column_int64(st, 5), sqlite3_column_int64(st, 6)))
         }
         for r in rows {
-            let t = eventTime(ringTicks: r.ts, anchorUnix: r.unix, anchorTicks: r.ticks)
-            for s in decodeEvent(tag: r.tag, body: r.body, t: t, ticks: r.ts) {
+            let time = { clock.ms($0, sync: r.sync, unix: r.unix, anchor: r.ticks) }
+            for s in decodeEvent(tag: r.tag, body: r.body, t: time(r.ts), ticks: r.ts, time: time) {
                 try run("INSERT INTO samples (kind, t_ms, value, event_id) VALUES (?, ?, ?, ?)", [s.kind, s.t, s.value, r.id])
                 counts[s.kind, default: 0] += 1
             }
@@ -695,20 +752,22 @@ public final class Store {
         try run("SELECT COUNT(*) FROM (SELECT 1 FROM samples WHERE kind = ? LIMIT 1)", [Kind.sleepMotion]) { have = Int(sqlite3_column_int64($0, 0)) }
         try run("SELECT COUNT(*) FROM (SELECT 1 FROM samples WHERE kind = ? LIMIT 1)", [Kind.breath]) { breaths = Int(sqlite3_column_int64($0, 0)) }
         guard have == 0, breaths > 0 else { return 0 }
-        var rows: [(id: Int64, ts: Int64, body: [UInt8], unix: Int64, ticks: Int64)] = []
+        let clock = try ringClock()
+        var rows: [(id: Int64, ts: Int64, body: [UInt8], unix: Int64, ticks: Int64, sync: Int64)] = []
         try run("""
-            SELECT e.id, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks FROM events e
+            SELECT e.id, e.ring_ts, e.body, s.anchor_unix, s.anchor_ticks, s.id FROM events e
             JOIN syncs s ON s.id = e.sync_id WHERE s.anchor_ticks IS NOT NULL AND e.tag = 106 ORDER BY e.id
             """, []) { st in
             let n = Int(sqlite3_column_bytes(st, 2))
             let body = n > 0 ? [UInt8](UnsafeRawBufferPointer(start: sqlite3_column_blob(st, 2), count: n)) : []
-            rows.append((sqlite3_column_int64(st, 0), sqlite3_column_int64(st, 1), body, sqlite3_column_int64(st, 3), sqlite3_column_int64(st, 4)))
+            rows.append((sqlite3_column_int64(st, 0), sqlite3_column_int64(st, 1), body, sqlite3_column_int64(st, 3),
+                         sqlite3_column_int64(st, 4), sqlite3_column_int64(st, 5)))
         }
         var added = 0
         try transaction {
             for kind in [Kind.breath, Kind.sleepMotion, Kind.sleepHR] { try run("DELETE FROM samples WHERE kind = ?", [kind]) { _ in } }
             for r in rows {
-                let t = eventTime(ringTicks: r.ts, anchorUnix: r.unix, anchorTicks: r.ticks)
+                let t = clock.ms(r.ts, sync: r.sync, unix: r.unix, anchor: r.ticks)
                 for s in decodeEvent(tag: 0x6a, body: r.body, t: t, ticks: r.ts) {
                     try run("INSERT INTO samples (kind, t_ms, value, event_id) VALUES (?, ?, ?, ?)", [s.kind, s.t, s.value, r.id])
                     added += 1

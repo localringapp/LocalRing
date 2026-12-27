@@ -14,7 +14,8 @@ public struct Sample: Equatable {
 }
 
 /// Bump when a decoder changes or a new one is added, so stores re-decode their saved events.
-public let decoderVersion = 3
+/// 4: events from before the ring stopped are no longer dated too late (`RingClock`).
+public let decoderVersion = 4
 
 /// Sample kinds written by `decodeEvent`.
 public enum Kind {
@@ -51,8 +52,11 @@ private func ticksToMs(_ ticks: Int64) -> Int64 { ticks * 100 }
 /// - Parameters:
 ///   - t: the event's time in Unix ms.
 ///   - ticks: the event's own ring timestamp; only the bedtime event needs it.
+///   - time: dates another ring timestamp (Unix ms), for a ring that stopped in between. Without it, by the
+///     distance from `ticks`.
 /// - Returns: the samples, oldest first; none for an unknown tag or a body that makes no sense.
-public func decodeEvent(tag: UInt8, body: [UInt8], t: Int64, ticks: Int64? = nil) -> [Sample] {
+public func decodeEvent(tag: UInt8, body: [UInt8], t: Int64, ticks: Int64? = nil,
+                        time: ((Int64) -> Int64)? = nil) -> [Sample] {
     switch tag {
     case 0x43: return batteryLine(body, t)
     case 0x46: return skinTemperature(body, t)
@@ -62,7 +66,7 @@ public func decodeEvent(tag: UInt8, body: [UInt8], t: Int64, ticks: Int64? = nil
     case 0x60: return beatsWithAmplitude(body, t)
     case 0x6a: return sleepWindow(body, t)
     case 0x6f: return oxygen(body, t)
-    case 0x76: return bedtime(body, t, ticks)
+    case 0x76: return bedtime(body, t, ticks, time)
     case 0x80: return greenBeats(body, t)
     default: return []
     }
@@ -211,12 +215,15 @@ private func sleepWindow(_ body: [UInt8], _ t: Int64) -> [Sample] {
     return out
 }
 
-/// 0x76: start and end of the night as two ring timestamps, dated by their distance from the event's own.
-/// The sample sits at the start and its value is the end, in Unix ms.
-private func bedtime(_ body: [UInt8], _ t: Int64, _ ticks: Int64?) -> [Sample] {
+/// 0x76: start and end of the night as two ring timestamps, dated by their distance from the event's own unless
+/// `time` knows better. The sample sits at the start and its value is the end, in Unix ms.
+private func bedtime(_ body: [UInt8], _ t: Int64, _ ticks: Int64?, _ time: ((Int64) -> Int64)?) -> [Sample] {
     guard let ticks, body.count >= 8 else { return [] }
     let start = Int64(le32(body, 0)), end = Int64(le32(body, 4))
     let day: Int64 = 24 * 3600 * 10
     guard end > start, end - start < day else { return [] }
-    return [Sample(kind: Kind.bedtime, t: t + ticksToMs(start - ticks), value: Double(t + ticksToMs(end - ticks)))]
+    let at = time ?? { t + ticksToMs($0 - ticks) }
+    // A ring that was off for a day in between was not in bed all that time.
+    guard at(end) > at(start), at(end) - at(start) < ticksToMs(day) else { return [] }
+    return [Sample(kind: Kind.bedtime, t: at(start), value: Double(at(end)))]
 }

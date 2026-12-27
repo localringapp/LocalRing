@@ -162,8 +162,10 @@ public struct ConnectionRecord: Codable, Equatable, Sendable {
         if notes.count > Self.limit { notes.removeFirst(notes.count - Self.limit) }
     }
 
-    /// For sharing: `heading` lines, then the notes, newest first, then what the ring noted itself.
-    public func report(heading: [String], ring: [RingLogEntry] = [], timeZone: TimeZone = .current) -> String {
+    /// For sharing: `heading` lines, when the ring wasn't running, then the notes, newest first, then what the
+    /// ring noted itself.
+    public func report(heading: [String], stops: [RingStop] = [], ring: [RingLogEntry] = [],
+                       timeZone: TimeZone = .current) -> String {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = timeZone
@@ -173,6 +175,11 @@ public struct ConnectionRecord: Codable, Equatable, Sendable {
         }
         let own = ring.isEmpty ? [] : ["", "The ring’s own log, up to the last sync"]
             + ring.reversed().map { "\(f.string(from: $0.date))  \($0.text)" }
-        return (heading + [""] + (lines.isEmpty ? ["Nothing recorded yet."] : lines) + own).joined(separator: "\n")
+        let off = stops.isEmpty ? [] : ["", "The ring wasn’t running"] + stops.suffix(20).reversed().map { stop in
+            "\(f.string(from: stop.from)) to \(f.string(from: stop.to)), \(RingStop.text(stop.duration)). "
+                + "Battery before: \(stop.batteryBefore.map { "\($0)%" } ?? "unknown"). "
+                + "Restart: \(stop.cause?.text ?? "unknown")"
+        }
+        return (heading + off + [""] + (lines.isEmpty ? ["Nothing recorded yet."] : lines) + own).joined(separator: "\n")
     }
 }

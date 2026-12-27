@@ -26,17 +26,18 @@ final class RingLogTests: XCTestCase {
         ], serial: "SECRET", syncID: sync, next: 9_301)
         let log = try store.ringLog()
         XCTAssertEqual(log.map(\.text), ["Connected to a device (address type 2)",
-                                         "Connection ended: the ring ended it (0x16)", "Charging stopped"])
+                                         "Connection ended: the ring ended it (0x16)", "Charging stopped", "Battery 75%"])
         XCTAssertEqual(log.first?.date, Date(timeIntervalSince1970: 1_800_000_000 - 100))
 
         let report = ConnectionRecord().report(heading: [], ring: log, timeZone: TimeZone(identifier: "UTC")!)
         XCTAssertTrue(report.hasSuffix("""
             The ring’s own log, up to the last sync
+            Jan 15 07:58:50  Battery 75%
             Jan 15 07:58:40  Charging stopped
             Jan 15 07:58:30  Connection ended: the ring ended it (0x16)
             Jan 15 07:58:20  Connected to a device (address type 2)
             """), report)
-        for hidden in ["SECRET", "aa", "bb:cc", "75"] { XCTAssertFalse(report.contains(hidden), hidden) }
+        for hidden in ["SECRET", "aa", "bb:cc"] { XCTAssertFalse(report.contains(hidden), hidden) }
     }
 
     func testOnlyTheNewestEventsAreRead() throws {

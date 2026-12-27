@@ -37,3 +37,24 @@ public enum Retry {
         }
     }
 }
+
+/// What to do with a ring that has just connected by itself.
+public enum Nearby: Equatable, Sendable {
+    case sync, hold, letGo
+
+    /// The ring hangs up after 59 to 60 s on a link nobody signs in on (8 of 8 on record, Bluetooth
+    /// error 7) and connects again at once, all day long. So a link that is kept is synced on right away,
+    /// however recent the last sync was; those stay up much longer.
+    /// - Parameters:
+    ///   - wanted: a sync is due whatever the time (the app is on screen, or the last try missed the ring).
+    ///   - kept: the link stays open between syncs.
+    ///   - sinceSync: seconds since the last sync started, however it ended.
+    ///   - gap: the least time between syncs on links that aren't kept.
+    public static func next(wanted: Bool, kept: Bool, sinceSync: TimeInterval, gap: TimeInterval) -> Nearby {
+        if wanted || sinceSync >= gap { return .sync }
+        guard kept else { return .letGo }
+        // Not straight after the last try: one that keeps failing would run in a loop. The ring's own minute
+        // is the pause then.
+        return sinceSync >= 30 ? .sync : .hold
+    }
+}

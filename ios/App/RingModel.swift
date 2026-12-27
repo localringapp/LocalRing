@@ -146,6 +146,14 @@ final class RingModel: ObservableObject {
     @Published private(set) var connectionRecord = ConnectionRecord()
     /// What the ring itself noted about its connections, for the same report.
     private var ringLog: [RingLogEntry] = []
+    /// When the ring wasn't running, oldest first.
+    @Published private(set) var ringStops: [RingStop] = []
+    /// The last such stretch, worth telling for two days if it was long enough to miss readings.
+    var recentStop: RingStop? {
+        ringStops.last.flatMap { $0.duration >= 1800 && $0.to > Date().addingTimeInterval(-48 * 3600) ? $0 : nil }
+    }
+    /// The ring has stopped by itself lately, so silence may mean it has done so again.
+    var stopsByItself: Bool { ringStops.contains { $0.duration >= 1800 && $0.to > Date().addingTimeInterval(-14 * 86_400) } }
     @Published private(set) var ringFirmware: String?
     /// The Trends tab: one point per day, oldest first.
     @Published private(set) var trend: [DayPoint] = []
@@ -325,17 +333,21 @@ final class RingModel: ObservableObject {
             "Last sync: \(lastSync?.formatted(time) ?? "never"), in the background: \(lastBackgroundSync?.formatted(time) ?? "never")",
             "Syncing: \(isPaused ? "paused" : backgroundPaused ? "background stopped" : "on")",
             "Background App Refresh: \(refresh). Low Power Mode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")",
-        ], ring: ringLog)
+        ], stops: ringStops, ring: ringLog)
     }
 
     /// Read on the worker, so a shared report never waits for the store.
     private func readRingLog() {
         guard let store else { return }
+        #if DEBUG
+        if Shot.state == "stopped" { return } // keeps the made-up stop on screen
+        #endif
         worker.async { [weak self] in
-            guard let log = try? store.ringLog() else { return }
+            guard let log = try? store.ringLog(), let stops = try? store.ringStops() else { return }
             Task { @MainActor in
                 guard let self, !self.erasing, self.store === store else { return }
                 self.ringLog = log
+                if stops != self.ringStops { self.ringStops = stops }
             }
         }
     }
@@ -605,6 +617,9 @@ final class RingModel: ObservableObject {
             case "error": lastError = RingIssue.interrupted.summary
             case "syncing": busy = "Syncing"
             case "searching": slowSyncDemo()
+            case "stopped":
+                let back = Date().addingTimeInterval(-3 * 3600)
+                ringStops = [RingStop(from: back.addingTimeInterval(-20 * 3600), to: back, cause: nil, batteryBefore: 99)]
             default: break
             }
             #endif
@@ -1098,10 +1113,10 @@ final class RingModel: ObservableObject {
     /// A connection nobody asked for completed: the ring is in range. With a delayed request that
     /// means the delay has passed, so sync. Where iOS refuses the delay (`delayRefused`) the
     /// request completes as soon as the ring is near, so the waiting is done here: if the last
-    /// attempt is recent the app keeps the link without using it (or lets go, if "Stay connected"
-    /// is off). A held link costs the phone nothing while the app sleeps; when it drops (out of
-    /// range, or the ring ends it) iOS wakes the app, the request is left again, and the next
-    /// connection lands back here, where a sync runs once one is due.
+    /// attempt is recent the app lets go again, or, if "Stay connected" is on, syncs all the same,
+    /// because the ring ends a link nobody signs in on after a minute (`Nearby`). A held link costs
+    /// the phone nothing while the app sleeps; when it drops (out of range, or the ring ends it)
+    /// iOS wakes the app, the request is left again, and the next connection lands back here.
     private func ringNearby() {
         guard !erasing else { return }
         let now = Date()
@@ -1119,14 +1134,13 @@ final class RingModel: ObservableObject {
             worker.async { [link] in link?.disarm(); link?.disconnect() }
             return
         }
-        let since = now.timeIntervalSince(lastSyncAttempt ?? .distantPast)
-        if !waitingForRing, UIApplication.shared.applicationState != .active, since < syncGap {
-            if !keepsConnection {
-                worker.async { [link] in link?.disarm(); link?.disconnect() }
-            }
-            return
+        switch Nearby.next(wanted: waitingForRing || UIApplication.shared.applicationState == .active,
+                           kept: keepsConnection, sinceSync: now.timeIntervalSince(lastSyncAttempt ?? .distantPast),
+                           gap: syncGap) {
+        case .sync: sync(.ringNearby)
+        case .hold: break
+        case .letGo: worker.async { [link] in link?.disarm(); link?.disconnect() }
         }
-        sync(.ringNearby)
     }
 
     /// Leave the next armed connection request (after ring work, at a background launch, and when
@@ -1338,6 +1352,7 @@ final class RingModel: ObservableObject {
         waitingForRing = false
         connectionRecord = ConnectionRecord()
         ringLog = []
+        ringStops = []
         ringFirmware = nil
         for name in ["holdConnection", "holdChosen", "askMigrationTries", "delayRefusedBuild", "stayConnected", "trendDays", "readinessExpanded"] {
             UserDefaults.standard.removeObject(forKey: name)

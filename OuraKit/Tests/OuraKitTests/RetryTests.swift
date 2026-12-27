@@ -74,4 +74,18 @@ final class RetryTests: XCTestCase {
         })
         XCTAssertEqual(calls, 1)
     }
+
+    /// A kept link nobody signs in on is ended by the ring after a minute, again and again.
+    func testARingThatConnectsByItselfIsSyncedOnAKeptLink() {
+        func next(_ since: TimeInterval, kept: Bool = true, wanted: Bool = false) -> Nearby {
+            Nearby.next(wanted: wanted, kept: kept, sinceSync: since, gap: 900)
+        }
+        XCTAssertEqual(next(110), .sync)
+        XCTAssertEqual(next(59), .sync)
+        XCTAssertEqual(next(5), .hold, "not in a loop with a sync that keeps failing")
+        XCTAssertEqual(next(110, kept: false), .letGo)
+        XCTAssertEqual(next(900, kept: false), .sync)
+        XCTAssertEqual(next(5, kept: false, wanted: true), .sync)
+        XCTAssertEqual(next(.infinity), .sync)
+    }
 }
