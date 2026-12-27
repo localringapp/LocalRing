@@ -345,7 +345,7 @@ struct HealthSection: View {
     }
 
     private var calibrationSummary: String {
-        guard let c = model.appliedCalibration, c.stepsPass || c.kcalPass else { return "not yet" }
+        guard let c = model.appliedCalibration, c.stepsPass || c.kcalPass else { return "default" }
         return [c.stepsPass ? "steps" : nil, c.kcalPass ? "calories" : nil].compactMap { $0 }.joined(separator: " and ")
     }
 }
@@ -618,7 +618,7 @@ struct AboutView: View {
             }
             .panelRows()
             Section {
-                Text("Movement helps estimate sleep, so lying awake and still can count as asleep. Local Ring does not estimate REM or deep sleep. Readiness compares overnight signals with your recent history. With enough time wearing both devices, Local Ring can adjust its step and calorie estimates using your own Apple Watch. Calories in particular can vary considerably.")
+                Text("Movement helps estimate sleep, so lying awake and still can count as asleep. Local Ring does not estimate REM or deep sleep. Readiness compares overnight signals with your recent history. Ring steps and active calories start with default Oura Ring 4 scaling, and with enough time wearing both devices Local Ring can personalize them using your own Apple Watch. Calories in particular can vary considerably.")
                     .font(.subheadline).foregroundStyle(Theme.inkSecondary)
             } header: {
                 SettingsHeader("How the numbers are made")

@@ -6,6 +6,8 @@ private final class ScriptLink: FrameLink {
     /// The frames sent back for each write, in order.
     var replies: [[[UInt8]]] = []
     var dropOnWrite = false
+    var closed = 0
+    override func disconnect() { closed += 1; signal { connected = false } }
     init() { super.init(log: { _ in }) }
     override func transmit(_ b: [UInt8]) throws {
         if dropOnWrite { signal { linkLost = true }; return }
@@ -65,5 +67,22 @@ final class FrameLinkTests: XCTestCase {
             XCTAssertEqual($0.localizedDescription, "connection cancelled")
         }
         XCTAssertLessThan(Date().timeIntervalSince(start), 1)
+    }
+
+    /// The ring connects but never shows its service. The link used to stay up, so each new try ran on the
+    /// same stuck link, and no request could be left for later.
+    func testALinkThatNeverGetsReadyIsLetGo() throws {
+        let l = ScriptLink()
+        l.signal { l.connected = true }
+        XCTAssertThrowsError(try l.prepare { try l.wait(0.1, "service discovery") { false } }) {
+            XCTAssertEqual($0.localizedDescription, "timed out after 0 s waiting for service discovery", "the reason is kept")
+        }
+        XCTAssertEqual(l.closed, 1)
+        XCTAssertFalse(l.isConnected)
+
+        l.signal { l.connected = true }
+        try l.prepare { try l.wait(0.1, "service discovery") { true } }
+        XCTAssertEqual(l.closed, 1, "a link that is ready stays up")
+        XCTAssertTrue(l.isConnected)
     }
 }

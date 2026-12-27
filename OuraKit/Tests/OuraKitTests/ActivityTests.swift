@@ -93,13 +93,13 @@ final class ActivityTests: XCTestCase {
             RoutePoint(t: at(20 + Double(i)), lat: 41.3 + Double(i) * 0.009 / 24, lon: -72.9, speed: 0.67, accuracy: 5)
         })
         let d = try day()
-        XCTAssertEqual(d.steps, 35 * 90)
-        XCTAssertEqual(d.stepsNotCounted, 25 * 90)
-        XCTAssertEqual(d.kcal ?? 0, 60 * ActivityBuilder.ringKcal(met: 4, kg: 70), accuracy: 0.01, "riding still burns")
+        XCTAssertEqual(d.steps, 35 * 90 * Calibrator.defaultStepScale, accuracy: 1e-9)
+        XCTAssertEqual(d.stepsNotCounted, 25 * 90 * Calibrator.defaultStepScale, accuracy: 1e-9)
+        XCTAssertEqual(d.kcal ?? 0, 60 * ActivityBuilder.ringKcal(met: 4, kg: 70) * Calibrator.defaultKcalScale, accuracy: 0.01, "riding still burns")
         XCTAssertEqual(d.rides.count, 1)
         let r = try XCTUnwrap(d.rides.first)
         XCTAssertEqual(r.start, at(20)); XCTAssertEqual(r.end, at(45)); XCTAssertFalse(r.guessed)
-        XCTAssertEqual(r.stepsNotCounted, 25 * 90)
+        XCTAssertEqual(r.stepsNotCounted, 25 * 90 * Calibrator.defaultStepScale, accuracy: 1e-9)
         XCTAssertEqual(r.distanceM ?? 0, 1000, accuracy: 5)
         XCTAssertEqual(r.maxSpeed, 0.67)
     }
@@ -109,7 +109,7 @@ final class ActivityTests: XCTestCase {
         // Low-confidence cycling doesn't mask; 5 minutes of real cycling masks but isn't a ride.
         try motion([(0, .cycling, 0), (30, .cycling, 2), (35, .walking, 2)])
         let d = try day()
-        XCTAssertEqual(d.stepsNotCounted, 50)
+        XCTAssertEqual(d.stepsNotCounted, 50 * Calibrator.defaultStepScale, accuracy: 1e-9)
         XCTAssertEqual(d.rides, [])
     }
 
@@ -118,7 +118,7 @@ final class ActivityTests: XCTestCase {
         try ring(0, 60, steps: { $0 < 20 ? 8 : 80 }, met: { $0 < 20 ? 1.2 : 4 })
         try motion([(0, .automotive, 2), (20, .walking, 1), (30, .automotive, 1), (50, .stationary, 2)])
         let d = try day()
-        XCTAssertEqual(d.stepsNotCounted, 20 * 8 + 20 * 80)
+        XCTAssertEqual(d.stepsNotCounted, (20 * 8 + 20 * 80) * Calibrator.defaultStepScale, accuracy: 1e-9)
         XCTAssertEqual(d.rides.map(\.guessed), [true])
         XCTAssertEqual(d.rides.first?.start, at(30))
     }
@@ -174,8 +174,8 @@ final class ActivityTests: XCTestCase {
         let d = try day()
         XCTAssertEqual(d.kcalFromWatch, 20, accuracy: 1e-9)
         XCTAssertEqual(d.stepsFromWatch, 400, accuracy: 1e-9)
-        XCTAssertEqual(d.steps, 400 + 20 * 50, accuracy: 1e-9, "ring steps only where the Watch wasn't worn")
-        XCTAssertEqual(d.kcal ?? 0, 20 + 20 * ActivityBuilder.ringKcal(met: 3, kg: 70), accuracy: 1e-9)
+        XCTAssertEqual(d.steps, 400 + 20 * 50 * Calibrator.defaultStepScale, accuracy: 1e-9, "ring steps only where the Watch wasn't worn")
+        XCTAssertEqual(d.kcal ?? 0, 20 + 20 * ActivityBuilder.ringKcal(met: 3, kg: 70) * Calibrator.defaultKcalScale, accuracy: 1e-9)
         XCTAssertEqual(d.minutes.filter(\.watch).count, 10)
     }
 
@@ -187,7 +187,7 @@ final class ActivityTests: XCTestCase {
         // Ring on all day at rest-ish effort; the Watch goes on only for a 40-minute workout.
         try ring(0, 420, steps: { _ in 2 }, met: { _ in 1.2 })
         let before = try day()
-        let ringOnly = 420 * ActivityBuilder.ringKcal(met: 1.2, kg: 70)
+        let ringOnly = 420 * ActivityBuilder.ringKcal(met: 1.2, kg: 70) * Calibrator.defaultKcalScale
         XCTAssertEqual(before.kcal ?? 0, ringOnly, accuracy: 0.01)
         XCTAssertEqual(before.kcalFromWatch, 0)
 
@@ -202,7 +202,7 @@ final class ActivityTests: XCTestCase {
         let after = try day()
         XCTAssertEqual(after.kcalFromWatch, 280, accuracy: 0.01)
         // The ring's 40 minutes are replaced, never added on top.
-        XCTAssertEqual(after.kcal ?? 0, ringOnly - 40 * ActivityBuilder.ringKcal(met: 1.2, kg: 70) + 280, accuracy: 0.01)
+        XCTAssertEqual(after.kcal ?? 0, ringOnly - 40 * ActivityBuilder.ringKcal(met: 1.2, kg: 70) * Calibrator.defaultKcalScale + 280, accuracy: 0.01)
         XCTAssertEqual(after.workouts.map(\.activity), ["Strength training"])
 
         // And in the day's summary, which is what Today and the Lock Screen show.
@@ -231,8 +231,8 @@ final class ActivityTests: XCTestCase {
         let worn = d.minutes.filter(\.watch).map { Int(($0.t - Int64(at(0).timeIntervalSince1970 * 1000)) / 60_000) }
         XCTAssertEqual(worn, Array(0...25) + [50], "the quiet stretch between readings is the Watch's, the long gap isn't")
         XCTAssertEqual(d.stepsFromWatch, 4, accuracy: 1e-9)
-        XCTAssertEqual(d.steps, 4 + 33 * 10, accuracy: 1e-9, "no ring desk steps while the Watch was on")
-        XCTAssertEqual(d.kcal ?? 0, 6 + 33 * ActivityBuilder.ringKcal(met: 1.8, kg: 70), accuracy: 1e-9)
+        XCTAssertEqual(d.steps, 4 + 33 * 10 * Calibrator.defaultStepScale, accuracy: 1e-9, "no ring desk steps while the Watch was on")
+        XCTAssertEqual(d.kcal ?? 0, 6 + 33 * ActivityBuilder.ringKcal(met: 1.8, kg: 70) * Calibrator.defaultKcalScale, accuracy: 1e-9)
     }
 
     func testIPhoneFillsOnlyMinutesNeitherWore() throws {
@@ -243,7 +243,7 @@ final class ActivityTests: XCTestCase {
                               watch(HealthKind.kcal, 40, 45, 10), watch(HealthKind.steps, 40, 45, 30)])
         let d = try day()
         XCTAssertEqual(d.stepsFromPhone, 15 * 10, accuracy: 1e-9, "30-40 and 45-50: not the ring's minutes, not the Watch's, not riding")
-        XCTAssertEqual(d.steps, 30 * 20 + 30 + 150, accuracy: 1e-9)
+        XCTAssertEqual(d.steps, 30 * 20 * Calibrator.defaultStepScale + 30 + 150, accuracy: 1e-9)
         XCTAssertEqual(d.stepsNotCounted, 100, accuracy: 1e-9, "the phone's steps while riding are left out too")
         XCTAssertEqual(d.minutes.filter { $0.source == .phone }.count, 25)
         XCTAssertTrue(d.minutes.filter { $0.source == .phone }.allSatisfy { $0.kcal == nil }, "the phone gives no calories")
@@ -251,20 +251,20 @@ final class ActivityTests: XCTestCase {
     }
 
     func testRestingTotalDistanceAndActiveMinutes() throws {
-        // 20 minutes walking briskly (4 MET), 40 at a desk (1.5 MET); 100 steps a minute walking.
-        try ring(0, 60, steps: { $0 < 20 ? 100 : 0 }, met: { $0 < 20 ? 4 : 1.5 })
+        // 20 minutes walking briskly (5 raw ring MET -> >3 MET after default scale), 40 at a desk (1.5 MET); 100 steps a minute walking.
+        try ring(0, 60, steps: { $0 < 20 ? 100 : 0 }, met: { $0 < 20 ? 5 : 1.5 })
         let profile = BodyProfile(weightKg: 80, heightCm: 180, age: 40, sex: .male)
         // Half a day in: from the start of the window to 12 hours later.
         let d = try ActivityBuilder(store: store).day(from: at(0), to: at(1440), profile: profile, calibration: nil, now: at(720))
         let bmr: Double = 10 * 80 + 6.25 * 180 - 5 * 40 + 5
         XCTAssertEqual(profile.restingKcalPerDay ?? 0, bmr, accuracy: 1e-9)
         XCTAssertEqual(d.restingKcal ?? 0, bmr / 2, accuracy: 1e-6, "resting counts every minute so far, worn or not")
-        let active = 20 * ActivityBuilder.ringKcal(met: 4, kg: 80) + 40 * ActivityBuilder.ringKcal(met: 1.5, kg: 80)
+        let active = (20 * ActivityBuilder.ringKcal(met: 5, kg: 80) + 40 * ActivityBuilder.ringKcal(met: 1.5, kg: 80)) * Calibrator.defaultKcalScale
         XCTAssertEqual(d.kcal ?? 0, active, accuracy: 1e-9)
         XCTAssertEqual(d.totalKcal ?? 0, active + bmr / 2, accuracy: 1e-6)
         XCTAssertEqual(d.activeMinutes, 20)
         let stride: Double = 1.8 * 0.415
-        XCTAssertEqual(d.distanceM ?? 0, 2000 * stride, accuracy: 1e-6)
+        XCTAssertEqual(d.distanceM ?? 0, 2000 * Calibrator.defaultStepScale * stride, accuracy: 1e-6)
         let none = try ActivityBuilder(store: store).day(from: at(0), to: at(1440), profile: BodyProfile(weightKg: 80),
                                                          calibration: nil, now: at(720))
         XCTAssertNil(none.restingKcal); XCTAssertNil(none.totalKcal); XCTAssertNil(none.distanceM)
@@ -293,14 +293,14 @@ final class ActivityTests: XCTestCase {
         XCTAssertEqual(try day(), baseline)
         let steps = watch(HealthKind.steps, 0, 10, 100)
         try store.saveHealth([steps])
-        XCTAssertEqual(try day().steps, 100 + 19 * 20)
+        XCTAssertEqual(try day().steps, 100 + 19 * 20 * Calibrator.defaultStepScale, accuracy: 1e-9)
         XCTAssertEqual(try day().kcal, baseline.kcal)
         try store.deleteHealth(uuids: [steps.uuid])
         try store.saveHealth([watch(HealthKind.kcal, 0, 10, 50)])
         let energy = try day()
         XCTAssertEqual(energy.steps, baseline.steps)
         XCTAssertEqual(energy.kcalFromWatch, 50)
-        XCTAssertEqual(energy.kcal ?? 0, 50 + 19 * ActivityBuilder.ringKcal(met: 3, kg: 70), accuracy: 0.001)
+        XCTAssertEqual(energy.kcal ?? 0, 50 + 19 * ActivityBuilder.ringKcal(met: 3, kg: 70) * Calibrator.defaultKcalScale, accuracy: 0.001)
     }
 
     func testSharedMinutesMustCoincideAndFinish() throws {
@@ -495,5 +495,36 @@ final class ActivityTests: XCTestCase {
         let flat = try XCTUnwrap(Calibrator.fitLine([(100, 50), (200, 50)]))
         XCTAssertEqual(flat.r, 0)
         XCTAssertTrue(flat.scale.isFinite)
+    }
+
+    func testDefaultScalesApplyUntilPersonalCalibrationPassesAndOverrideIndependently() throws {
+        // 20 minutes from an earlier ring (0-20), 20 minutes from the current ring (20-40).
+        try ring(0, 40, steps: { _ in 100 }, met: { _ in 4 })
+        let rawKcalPerMin = ActivityBuilder.ringKcal(met: 4, kg: 70)
+
+        // Without calibration, default Ring 4 scales apply to all ring minutes.
+        let uncalibrated = try day()
+        XCTAssertEqual(uncalibrated.steps, 40 * 100 * Calibrator.defaultStepScale, accuracy: 1e-9)
+        XCTAssertEqual(uncalibrated.kcal ?? 0, 40 * rawKcalPerMin * Calibrator.defaultKcalScale, accuracy: 1e-9)
+        let uncalSummary = try SummaryBuilder(store: store, calendar: cal).summary(for: at(0), profile: BodyProfile(weightKg: 70))
+        XCTAssertEqual(uncalSummary.steps.status, .unconfirmed)
+        XCTAssertTrue(uncalSummary.steps.note?.contains("default scale") == true)
+
+        // A calibration that passes for steps (0.90) but NOT calories, starting at minute 20:
+        // minutes 0-20 (before ringSince) keep default scales; minutes 20-40 use 0.90 for steps
+        // and still fall back to default 0.65 for calories.
+        let stepPairs = (1...12).map { (Double($0 * 30), Double($0 * 27)) } // exact 0.90 scale, total ref > 1000
+        let dates = stepPairs.indices.map { at(Double($0) * 1440) }
+        let passingSteps = try XCTUnwrap(Calibrator.fitLine(stepPairs, dates: dates))
+        let failingKcal = try XCTUnwrap(Calibrator.fitLine([(10, 10), (20, 20)], dates: [at(0), at(15)], matchTotals: true))
+        var partial = Calibration(computed: at(20_000), steps: passingSteps, kcal: failingKcal)
+        partial.ringSince = at(20)
+        partial.weightKg = 70
+        XCTAssertTrue(partial.stepsPass)
+        XCTAssertFalse(partial.kcalPass)
+
+        let mixed = try day(partial)
+        XCTAssertEqual(mixed.steps, 20 * 100 * Calibrator.defaultStepScale + 20 * 100 * 0.90, accuracy: 1e-9)
+        XCTAssertEqual(mixed.kcal ?? 0, 40 * rawKcalPerMin * Calibrator.defaultKcalScale, accuracy: 1e-9)
     }
 }

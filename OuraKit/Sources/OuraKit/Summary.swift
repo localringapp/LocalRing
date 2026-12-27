@@ -130,7 +130,7 @@ public struct SummaryBuilder {
         let appleSources = [act.stepsFromWatch > 0 ? "Apple Watch" : nil,
                             act.stepsFromPhone >= 1 ? "iPhone" : nil].compactMap { $0 }
         let appleNote = appleSources.isEmpty ? "from Apple Health" : "from your " + ActivityExtras.words(appleSources)
-        let notCalibrated = "ring estimate • optional Watch calibration takes several days of shared wear"
+        let notCalibrated = "ring estimate (default scale) • optional Watch calibration personalizes it"
         if !act.minutes.contains(where: \.hasSteps) {
             s.steps = .pending("no activity records yet")
         } else if eligible?.stepsPass == true || apple {

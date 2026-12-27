@@ -203,27 +203,29 @@ public final class RingLink: FrameLink, CBCentralManagerDelegate, CBPeripheralDe
             throw error
         }
         note(.connected, Int(Date().timeIntervalSince(asked).rounded()))
-        let discovered: Bool = q.sync {
-            guard central != nil else { return false }
-            p.discoverServices([UUIDs.service])
-            return true
-        }
-        guard discovered else { throw OuraError("connection cancelled") }
-        try wait(30, "service discovery") { writeChar != nil && notifyChar != nil }
-        // The ring requires an encrypted link, so subscribing triggers the system pairing prompt.
-        for attempt in 1...3 {
-            let subscribed: Bool = q.sync {
-                guard central != nil, let notifyChar else { return false }
-                // On a link kept open since the last sync they are on already, and iOS may not say so again.
-                if notifyChar.isNotifying { signal { notifying = true } }
-                p.setNotifyValue(true, for: notifyChar)
+        try prepare {
+            let discovered: Bool = q.sync {
+                guard central != nil else { return false }
+                p.discoverServices([UUIDs.service])
                 return true
             }
-            guard subscribed else { throw OuraError("connection cancelled") }
-            do { try wait(90, "notifications to turn on") { notifying }; break }
-            catch where RingLink.needsPairing(error) && attempt < 3 {
-                log("Link not encrypted yet; retrying in 5 s")
-                Thread.sleep(forTimeInterval: 5)
+            guard discovered else { throw OuraError("connection cancelled") }
+            try wait(30, "service discovery") { writeChar != nil && notifyChar != nil }
+            // The ring requires an encrypted link, so subscribing triggers the system pairing prompt.
+            for attempt in 1...3 {
+                let subscribed: Bool = q.sync {
+                    guard central != nil, let notifyChar else { return false }
+                    // On a link kept open since the last sync they are on already, and iOS may not say so again.
+                    if notifyChar.isNotifying { signal { notifying = true } }
+                    p.setNotifyValue(true, for: notifyChar)
+                    return true
+                }
+                guard subscribed else { throw OuraError("connection cancelled") }
+                do { try wait(90, "notifications to turn on") { notifying }; break }
+                catch where RingLink.needsPairing(error) && attempt < 3 {
+                    log("Link not encrypted yet; retrying in 5 s")
+                    Thread.sleep(forTimeInterval: 5)
+                }
             }
         }
         log("Connected.")

@@ -14,7 +14,7 @@ public enum RingIssue: Equatable, Sendable, CaseIterable {
         else if has("error 750", "bluetooth permission") { self = .denied }
         else if has("error 550") { self = .inactive }
         else if has("couldn't remove the old ring record") { self = .staleRecord }
-        else if has("bluetooth is unavailable") { self = .off }
+        else if has("bluetooth is unavailable", "bluetooth to power on") { self = .off }
         else if has("auth refused: ring is factory reset") { self = .unassigned }
         else if has("refused the key", "auth refused") { self = .rejected }
         else if has("keychain", "saved ring key", "randomness for a key") { self = .keychain }

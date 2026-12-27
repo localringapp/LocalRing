@@ -11,7 +11,7 @@ public enum Retry {
     public static func worthRetrying(_ error: Error) -> Bool {
         if let cb = error as? CBError, cb.code == .peerRemovedPairingInformation { return false }
         let text = error.localizedDescription.lowercased()
-        let final = ["auth refused", "bluetooth permission is off", "bluetooth is unavailable",
+        let final = ["auth refused", "bluetooth permission is off", "bluetooth is unavailable", "bluetooth to power on",
                      "ring refused the key", "peer removed pairing", "ring key is not 16 bytes",
                      "connection cancelled", "database or disk is full"]
         return !final.contains { text.contains($0) }

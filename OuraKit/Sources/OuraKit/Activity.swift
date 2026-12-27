@@ -434,10 +434,11 @@ public struct ActivityBuilder {
         let phoneSteps = Self.perMinute(try store.healthSamples(HealthKind.steps, source: HealthSource.iphone, from: start, to: end))
         let lo = Int64(start.timeIntervalSince1970 * 1000), hi = Int64(end.timeIntervalSince1970 * 1000)
 
-        // Calibration applies only once it passes; until then the ring's own numbers stand.
+        // Default Ring 4 scales apply until personal Watch calibration passes (and for minutes
+        // from an earlier ring before `cutoff`, which never inherit the replacement ring's fit).
         let usable = calibration?.forWeight(profile.weightKg)
-        let stepScale = usable?.stepsPass == true ? usable?.steps?.scale ?? 1 : 1
-        let kcalScale = usable?.kcalPass == true ? usable?.kcal?.scale ?? 1 : 1
+        let stepScale = usable?.stepsPass == true ? usable?.steps?.scale ?? Calibrator.defaultStepScale : Calibrator.defaultStepScale
+        let kcalScale = usable?.kcalPass == true ? usable?.kcal?.scale ?? Calibrator.defaultKcalScale : Calibrator.defaultKcalScale
         let cutoff = usable?.ringSince.map { Int64($0.timeIntervalSince1970 * 1000) } ?? Int64.min
         let kg = profile.weightKg.flatMap { $0 > 0 ? $0 : nil }
 
@@ -457,7 +458,7 @@ public struct ActivityBuilder {
             let raw: Double
             switch source {
             case .watch: raw = watchSteps[t] ?? 0
-            case .ring: raw = (ringSteps[t] ?? 0) * (t >= cutoff ? stepScale : 1)
+            case .ring: raw = (ringSteps[t] ?? 0) * (t >= cutoff ? stepScale : Calibrator.defaultStepScale)
             case .phone: raw = phoneSteps[t] ?? 0
             }
             let masked = source != .watch && Self.inside(t, mask)
@@ -471,7 +472,7 @@ public struct ActivityBuilder {
                 kcal = watchKcal[t] ?? 0
                 d.kcalFromWatch += kcal ?? 0
             } else {
-                kcal = kg.flatMap { kg in ringMET[t].map { Self.ringKcal(met: $0, kg: kg) * (t >= cutoff ? kcalScale : 1) } }
+                kcal = kg.flatMap { kg in ringMET[t].map { Self.ringKcal(met: $0, kg: kg) * (t >= cutoff ? kcalScale : Calibrator.defaultKcalScale) } }
             }
             if let kcal { d.kcal = (d.kcal ?? 0) + kcal }
             d.minutes.append(ActivityMinute(t: t, steps: steps, kcal: kcal, masked: masked, source: source,
@@ -538,7 +539,7 @@ public struct ActivityBuilder {
         for seg in segments.sorted(by: { $0.start < $1.start }) where seg.end.timeIntervalSince(seg.start) >= 600 {
             let a = Int64(seg.start.timeIntervalSince1970 * 1000), b = Int64(seg.end.timeIntervalSince1970 * 1000)
             let kcals: [Double] = minutes.filter { Self.within($0.t, a, b) }.compactMap(\.kcal)
-            let ringIn: [Double] = ringSteps.filter { Self.within($0.key, a, b) }.map { $0.value * ($0.key >= cutoff ? stepScale : 1) }
+            let ringIn: [Double] = ringSteps.filter { Self.within($0.key, a, b) }.map { $0.value * ($0.key >= cutoff ? stepScale : Calibrator.defaultStepScale) }
             let pts = try store.route(from: seg.start, to: seg.end).filter { ($0.accuracy ?? 0) <= 50 }
             var dist = 0.0
             for (p, q) in zip(pts, pts.dropFirst()) { dist += Self.metres(p, q) }
@@ -566,6 +567,10 @@ public struct ActivityBuilder {
 public enum Calibrator {
     public static let window = 15
     public static let lookback: TimeInterval = 90 * 86_400
+    /// Default Ring 4 multipliers applied before a personal Watch calibration passes.
+    /// Personal Watch calibration overrides each independently once it qualifies.
+    public static let defaultStepScale = 0.72
+    public static let defaultKcalScale = 0.65
 
     /// A 15-minute window the ring was worn (10 or more of its minutes logged), with what each source counted.
     public struct Window: Equatable {

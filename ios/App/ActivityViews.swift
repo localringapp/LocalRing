@@ -240,13 +240,18 @@ struct CalibrationView: View {
             }
             .panelRows()
             Section {
-                if let a = model.appliedCalibration {
-                    if a.stepsPass, let s = a.steps { DetailRow(label: "Steps", value: "ring × \(s.scale.formatted(.number.precision(.fractionLength(2))))") }
-                    if a.kcalPass, let k = a.kcal { DetailRow(label: "Calories", value: "ring × \(k.scale.formatted(.number.precision(.fractionLength(2))))") }
+                let a = model.appliedCalibration
+                let stepScale = (a?.stepsPass == true ? a?.steps?.scale : nil)
+                let kcalScale = (a?.kcalPass == true ? a?.kcal?.scale : nil)
+                DetailRow(label: "Steps", value: stepScale.map { "ring × \($0.formatted(.number.precision(.fractionLength(2))))" }
+                          ?? "ring × \(Calibrator.defaultStepScale.formatted(.number.precision(.fractionLength(2)))) (default)")
+                DetailRow(label: "Calories", value: kcalScale.map { "ring × \($0.formatted(.number.precision(.fractionLength(2))))" }
+                          ?? "ring × \(Calibrator.defaultKcalScale.formatted(.number.precision(.fractionLength(2)))) (default)")
+                if let a {
                     DetailRow(label: "Last checked", value: a.computed.formatted(date: .abbreviated, time: .shortened))
                 } else {
-                    Text("Collecting shared activity. Local Ring shows unadjusted estimates in the meantime.")
-                        .foregroundStyle(Theme.inkSecondary)
+                    Text("Using default Ring 4 scales until shared Watch activity qualifies.")
+                        .font(.footnote).foregroundStyle(Theme.inkSecondary)
                 }
                 if model.checkingActivity { ProgressView("Checking…") }
                 else { Button("Check again") { model.checkCalibration() }.disabled(!model.healthConnected) }

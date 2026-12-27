@@ -29,6 +29,12 @@ public class FrameLink: NSObject {
         }
     }
 
+    /// The steps between a link coming up and being ready to use. If one fails the link is let go: left up,
+    /// every new try ran on the same stuck link, and no request could be left for later.
+    func prepare(_ steps: () throws -> Void) throws {
+        do { try steps() } catch { disconnect(); throw error }
+    }
+
     /// Connect and subscribe to the ring's notifications.
     public func connect(knownID: UUID? = nil, scanSeconds: Double = 60) throws { fatalError("subclass") }
     public func disconnect() {}

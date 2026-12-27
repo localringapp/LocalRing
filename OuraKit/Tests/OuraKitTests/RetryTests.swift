@@ -23,6 +23,17 @@ final class RetryTests: XCTestCase {
         XCTAssertFalse(Retry.worthRetrying(OuraError("sqlite step failed: \(String(cString: sqlite3_errstr(SQLITE_FULL)))")))
     }
 
+    /// The words `RingLink.connect` ends with when Bluetooth is switched off. They read as "The connection
+    /// dropped", after three tries of 10 s.
+    func testBluetoothSwitchedOffIsSaidAndNotTriedAgain() {
+        let l = FrameLink(log: { _ in })
+        XCTAssertThrowsError(try l.wait(0.1, "Bluetooth to power on") { false }) {
+            XCTAssertEqual(RingIssue($0.localizedDescription), .off)
+            XCTAssertFalse(Retry.worthRetrying($0))
+        }
+        XCTAssertEqual(RingIssue("timed out after 30 s waiting for service discovery"), .interrupted)
+    }
+
     func testTriesAgainUntilItWorks() throws {
         var calls = 0, lines: [String] = []
         let r = try Retry.run(attempts: 3, deadline: Date().addingTimeInterval(60), pause: 0, log: { lines.append($0) }) { n -> Int in
